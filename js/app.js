@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=23';
-import * as SND from './sound.js?v=23';
-import * as MIDI from './midi.js?v=23';
-import * as SC from './score.js?v=23';
-import * as HUM from './hum.js?v=23';
+import * as C from './core.js?v=24';
+import * as SND from './sound.js?v=24';
+import * as MIDI from './midi.js?v=24';
+import * as SC from './score.js?v=24';
+import * as HUM from './hum.js?v=24';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=23';
-import * as PLUS from './plus.js?v=23';
-import * as ORCH from './orch.js?v=23';
-import * as CAM from './cam.js?v=23';
-import * as A2S from './a2s.js?v=23';
-import * as A2Q from './a2q.js?v=23';
-import * as MXL from './mxl.js?v=23';
+import { createEditor, activeEditor } from './editor.js?v=24';
+import * as PLUS from './plus.js?v=24';
+import * as ORCH from './orch.js?v=24';
+import * as CAM from './cam.js?v=24';
+import * as A2S from './a2s.js?v=24';
+import * as A2Q from './a2q.js?v=24';
+import * as MXL from './mxl.js?v=24';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1646,25 +1646,58 @@ function scoreHeader(fv) {
 // ── 박자표 바꾸기(v22): 변박자 — 음표 자리는 그대로 두고 마디줄만 다시 긋는다(피날레 '다시 마디 나누기') ──
 function afterMeters(msg) {
   syncMeter(); const v = chosen(); if (v && v.source === 'auto') rebuildParts(v, S.melody);
-  S.arr.nv = null; save(); refresh(); return msg;
+  S.arr.nv = null; save(); refresh();
+  // 박자를 바꾸면 음은 제자리에 두고 세로줄만 옮긴다(피날레의 다시 마디 나누기) — 가사 줄과 어긋난 줄을 알려 준다
+  const bad = S.melody.length ? C.lyricFlow(S.melody, S.lyrics).report.filter(x => !x.ok && !x.rest).length : 0;
+  return bad ? `${msg} · 가사와 음 수가 어긋난 줄 ${bad}개 — 5단계에서 글자 자리를 확인해요` : msg;
 }
 const meterMapApi = {
   list: () => S.meters || [],
-  set(bar, to, mode) {
-    let list = (S.meters || []).slice();
-    if (mode === 'lines') {
-      const lb = C.METER.lineBars, n = totalBars(); list = list.filter(x => !x.one);
-      let cnt = 0; for (let b = lb - 1; b < n; b += lb) { list.push({ bar: b, meter: to, one: 1 }); cnt++; }
-      S.meters = list; return afterMeters(`가사 줄 끝 마디마다 ${C.meterLabel(to)} — ${cnt}곳`);
-    }
-    if (mode === 'from' && bar === 0) { S.meter = to; delete S.lineBars; S.meters = list.filter(x => x.bar !== 0); return afterMeters(`곡 전체 박자를 ${C.meterLabel(to)}로`); }
-    list = list.filter(x => x.bar !== bar); list.push({ bar, meter: to, ...(mode === 'one' ? { one: 1 } : {}) });
-    S.meters = list;
-    return afterMeters(`${bar + 1}마디${mode === 'one' ? '만' : '부터'} ${C.meterLabel(to)}`);
+  set(bar, to, mode, fit = false) {
+    return withFit(fit, () => {
+      let list = (S.meters || []).slice();
+      if (mode === 'lines') {
+        const lb = C.METER.lineBars, n = totalBars(); list = list.filter(x => !x.one);
+        let cnt = 0; for (let b = lb - 1; b < n; b += lb) { list.push({ bar: b, meter: to, one: 1 }); cnt++; }
+        S.meters = list; return `가사 줄 끝 마디마다 ${C.meterLabel(to)} — ${cnt}곳`;
+      }
+      if (mode === 'from' && bar === 0) { S.meter = to; delete S.lineBars; S.meters = list.filter(x => x.bar !== 0); return `곡 전체 박자를 ${C.meterLabel(to)}로`; }
+      list = list.filter(x => x.bar !== bar); list.push({ bar, meter: to, ...(mode === 'one' ? { one: 1 } : {}) });
+      S.meters = list;
+      return `${bar + 1}마디${mode === 'one' ? '만' : '부터'} ${C.meterLabel(to)}`;
+    });
   },
-  remove(bar) { S.meters = (S.meters || []).filter(x => x.bar !== bar); return afterMeters(`${bar + 1}마디 박자 바뀜을 지웠어요`); },
-  clear() { S.meters = []; return afterMeters('박자 바뀜을 모두 지웠어요'); },
+  remove(bar, fit = false) { return withFit(fit, () => { S.meters = (S.meters || []).filter(x => x.bar !== bar); return `${bar + 1}마디 박자 바뀜을 지웠어요`; }); },
+  clear(fit = false) { return withFit(fit, () => { S.meters = []; return '박자 바뀜을 모두 지웠어요'; }); },
 };
+// 마디 안 음 그대로(v24): 마디마다 첫 박에서 떨어진 자리를 지키고, 뒤 음악은 마디 길이가 달라진 만큼 당기거나 민다
+//  줄어든 마디: 덜어 낸 박에 쉼·늘임만 있으면 끝을 끊고, 글자가 있는 음이 있으면 그 마디 리듬을 비례로 줄인다(줄임꼴) — 음은 하나도 버리지 않는다
+//  늘어난 마디: 마디 끝까지 이어지던 마지막 음을 새 마디 끝까지 늘인다 — 가사 줄이 그대로 남는다
+function withFit(fit, change) {
+  if (!fit) return afterMeters(change());
+  const n0 = totalBars() + 4, os = Array.from({ length: n0 + 2 }, (_, b) => C.barStart(b)), lb0 = C.METER.lineBars;
+  const msg = change(); syncMeter();
+  const ns = Array.from({ length: n0 + 2 }, (_, b) => C.barStart(b)), nl = b => ns[b + 1] - ns[b], ol = b => os[b + 1] - os[b];
+  const barAt = u => { let b = 0; while (b < n0 && os[b + 1] <= u) b++; return b; };
+  const endAt = u => { let b = 0; while (b < n0 && os[b + 1] < u) b++; return ns[b] + Math.min(u - os[b], nl(b)); }; // 끝 자리(다음 마디로 넘어가는 붙임줄)
+  const by = new Map(); S.melody.filter(n => n.s >= 0).sort((x, y) => x.s - y.s).forEach(n => { const b = barAt(n.s); if (!by.has(b)) by.set(b, []); by.get(b).push(n); });
+  let squeezed = 0;
+  by.forEach((ns0, b) => {
+    const L0 = ol(b), L1 = nl(b), rel = ns0.map(n => n.s - os[b]), last = rel[rel.length - 1];
+    const sq = L1 < L0 && last >= L1; if (sq) squeezed++;
+    const f = L1 / L0; let prev = -1;
+    const put = ns0.map((n, i) => { let r = sq ? Math.round(rel[i] * f) : rel[i]; r = Math.min(L1 - 1, Math.max(r, prev + 1)); prev = r; return r; });
+    ns0.forEach((n, i) => {
+      const e0 = n.s + n.d, inBar = e0 <= os[b + 1];
+      let e = inBar ? (sq ? Math.round((e0 - os[b]) * f) : Math.min(e0 - os[b], L1)) : null;
+      if (inBar && L1 > L0 && i === ns0.length - 1 && e0 === os[b + 1]) e = L1; // 마디 끝까지 잇던 음은 새 끝까지
+      const s1 = ns[b] + put[i], e1 = inBar ? ns[b] + e : endAt(e0);
+      n.s = s1; n.d = Math.max(1, e1 - s1);
+    });
+  });
+  const m = S.melody.slice().sort((x, y) => x.s - y.s); m.forEach((n, i) => { const nx = m[i + 1]; if (nx && n.s + n.d > nx.s) n.d = Math.max(1, nx.s - n.s); });
+  return afterMeters(msg + ' · 마디 안 음 그대로' + (squeezed ? ` · 글자가 있는 박이 줄어든 ${squeezed}마디는 리듬을 비례로 줄였어요(줄임꼴)` : '') + (C.METER.lineBars !== lb0 ? ` · 가사 한 줄 ${C.METER.lineBars}마디` : ''));
+}
 // ── 조표 바꾸기(v20): 곡 중간 전조·변조 — 8단계 악보 편집기의 '조표' 도구 ──
 // 음은 그대로(조표만) 또는 음도 함께 옮기기(그 마디부터 다음 조바꿈 앞까지) · 편곡 화음도 새 조로 다시
 function afterKeys(msg) {
@@ -2199,7 +2232,7 @@ async function a2sFromMidi(st, bar) {
   // 가사 한 줄 = 2마디(8박)가 되게: 한 줄이 12박 넘게 걸리면 ÷2, 5박도 안 되면 ×2
   const bpl = A2S.beatsPerLine(regions, beats, A2S.parseLyrics($('#a2sLyr').value).length);
   const mul = bpl >= 12 ? .5 : bpl && bpl <= 5 ? 2 : 1, auto = A2S.medianBpm(beats);
-  A2.res = { midi: true, q: true, env, notes, regions, beats, autoBpm: auto, mul, autoMul: mul, bpm: auto * mul, k: 0, shift: 0, half: false, fixed: false, how: '노래 MIDI', dur: A2.src ? A2.src.duration : beats[beats.length - 1], tc: [] };
+  A2.res = { midi: true, q: true, mh: A2Q.midiMeterHints(pm.meters, lastTick / pm.div), env, notes, regions, beats, autoBpm: auto, mul, autoMul: mul, bpm: auto * mul, k: 0, shift: 0, half: false, fixed: false, how: '노래 MIDI', dur: A2.src ? A2.src.duration : beats[beats.length - 1], tc: [] };
   a2sBuild(); bar(1); st('다 됐어요 — 아래 악보를 원곡과 함께 들어 보고, 빠르기·첫 박을 맞춰요');
 }
 // 지금 빠르기 배수(÷2·×2)·반 박에 맞춘 박 시각과, 1마디 첫 박이 되는 박 번호
@@ -2219,13 +2252,13 @@ function a2sGrid() {
     const cb = r.half ? A2S.halfShift(r.cv.beats) : r.cv.beats; // 반 박 밀기는 고른 박에서
     // 박자 찾기(v17): 박자 × 세는 박 크기 × 가사 한 줄 마디 수 가설을 견준다(가사 태그의 박자는 힌트로)
     const want = $('#a2sMeter').value || 'auto', lyr = $('#a2sLyr').value, mkey = [key, r.half, want, $('#a2sGrid').value, lyr].join('|');
-    if (!r.mt || r.mt.key !== mkey) r.mt = { key: mkey, want, pick: 0, list: A2Q.findMeter({ notes: r.notes, lyrics: lyr, beats: cb, regions: r.regions, mode: $('#a2sGrid').value, meters: want === 'auto' ? null : [want] }) };
+    if (!r.mt || r.mt.key !== mkey) r.mt = { key: mkey, want, pick: 0, list: A2Q.findMeter({ notes: r.notes, lyrics: lyr, beats: cb, regions: r.regions, mode: $('#a2sGrid').value, meters: want === 'auto' ? null : [want], extra: r.mh || null }) };
     const h = r.mt.list[r.mt.pick] || r.mt.list[0];
-    const geo = A2Q.meterGeom(h ? h.meter : '4/4', h ? h.lineBars : 0);
+    const geo = A2Q.meterGeom(h ? h.meter : '4/4', h ? h.lineBars : 0, h && h.tail || null);
     r.gridBpm = h ? h.bpm * geo.U / 4 : (r.cv.cands && r.cv.cands[0] && r.cv.cands[0].bpm || 0); // 고른 박자의 빠르기(♩, 노래하는 곳의 가운데 값)
     const pb = h ? h.beats : cb;
-    if (r.fixed) { const g = A2S.makeGrid({ bpm: r.bpm * 4 / geo.U, offset: pb[0], fixed: true, dur: r.dur }); return { beats: g, bar1: 0, meter: geo.key, lineBars: geo.lineBars }; }
-    return { beats: pb, bar1: 0, meter: geo.key, lineBars: geo.lineBars, h };
+    if (r.fixed) { const g = A2S.makeGrid({ bpm: r.bpm * 4 / geo.U, offset: pb[0], fixed: true, dur: r.dur }); return { beats: g, bar1: 0, meter: geo.key, lineBars: geo.lineBars, tail: geo.tail }; }
+    return { beats: pb, bar1: 0, meter: geo.key, lineBars: geo.lineBars, tail: geo.tail, h };
   } else if (r.midi) {
     const off = mul < 1 ? A2S.bestOffset(r.notes, r.beats, Math.round(1 / mul)) : 0;
     beats = A2S.scaleBeats(r.beats, mul, off); if (r.half) beats = A2S.halfShift(beats);
@@ -2266,17 +2299,19 @@ function a2sCheck(song) {
   if (mt && mt.list.length && !r.fixed) {
     const hint = A2Q.meterHints($('#a2sLyr').value), hk = Object.keys(hint);
     const cur = mt.list[mt.pick] || mt.list[0];
-    h += `<br>박자 교차 검증: ${mt.want === 'auto' ? '박자 6가지(2/4·3/4·4/4·6/8·9/8·12/8)' : C.meterLabel(mt.want)} × 박 크기 × 가사 한 줄 마디 수 가설을 음표 자리로 먼저 거르고, 앞선 ${mt.list.length}개를 가사 줄·마디까지 맞춰 당김음·자리 복잡도와 함께 견줌${hk.length ? ` · 가사 태그 박자 힌트 ${hk.join('·')}` : ''} → <b>${C.meterLabel(cur.meter)} · 한 줄 ${cur.lineBars}마디 · ${C.tempoText(cur.bpm * A2Q.meterGeom(cur.meter).U / 4, cur.meter)}</b>` +
-      ` <span class="a2s-mt">${mt.list.slice(0, 4).map((x, i) => `<button type="button" class="chip${x === cur ? ' on' : ''}" data-mt="${i}" title="점수 ${x.score.toFixed(2)} (낮을수록 잘 맞음)">${C.meterLabel(x.meter)} · ${x.lineBars}마디 · ${C.tempoText(x.bpm * A2Q.meterGeom(x.meter).U / 4, x.meter)}</button>`).join('')}</span>`;
+    h += `<br>박자 교차 검증: ${mt.want === 'auto' ? '박자 6가지(2/4·3/4·4/4·6/8·9/8·12/8)' : C.meterLabel(mt.want)} × 박 크기 × 가사 한 줄 마디 수 가설을 음표 자리로 먼저 거르고, 앞선 ${mt.list.length}개를 가사 줄·마디까지 맞춰 당김음·자리 복잡도와 함께 견줌${hk.length ? ` · 가사 태그 박자 힌트 ${hk.join('·')}` : ''}${Object.keys(A2Q.tailHints($('#a2sLyr').value)).length ? ` · 줄 끝 마디 힌트 ${Object.keys(A2Q.tailHints($('#a2sLyr').value)).map(x => x.replace('>', ' 줄 끝 ')).join('·')}` : ''} → <b>${C.meterLabel(cur.meter)}${cur.tail ? ` + 줄 끝 ${C.meterLabel(cur.tail)}` : ''} · 한 줄 ${cur.lineBars}마디 · ${C.tempoText(cur.bpm * A2Q.meterGeom(cur.meter).U / 4, cur.meter)}</b>` +
+      ` <span class="a2s-mt">${mt.list.slice(0, 4).map((x, i) => `<button type="button" class="chip${x === cur ? ' on' : ''}" data-mt="${i}" title="점수 ${x.score.toFixed(2)} (낮을수록 잘 맞음)">${C.meterLabel(x.meter)}${x.tail ? `+줄 끝 ${C.meterLabel(x.tail)}` : ''} · ${x.lineBars}마디 · ${C.tempoText(x.bpm * A2Q.meterGeom(x.meter).U / 4, x.meter)}</button>`).join('')}</span>`;
   }
   if (song.hyps && song.hyps.length) h += `<br>마디 교차 검증: 첫 박 ${song.geom ? song.geom.nb : 4} × 못갖춘마디 ${A2Q.meterGeom(song.meter || '4/4').pickups.length} = 가설 ${song.nHyp || 24}개(간주 뒤 구간은 한 줄 안 어긋남까지)를 견줘 가사 줄 첫 음이 줄(${song.lineBars || 2}마디) 첫 박에 가장 잘 맞는 것으로`;
   const c = song.count; if (c && (c.syllabic + c.neumatic + c.melismatic)) h += `<br>가사 붙임새: ${Object.keys(KIND).filter(k => c[k]).map(k => `${KIND[k]} <b>${c[k]}줄</b>`).join(' · ')}`;
   return h;
 }
+// 줄 끝 마디만 다른 박자(v24) → 마디 지도: 가사 줄마다 마지막 마디 하나만
+const tailMap = song => song && song.tail ? song.lines.map((_, i) => ({ bar: i * (song.lineBars || 2) + (song.lineBars || 2) - 1, meter: song.tail, one: 1 })) : [];
 function a2sBuild() {
   const r = A2.res; if (!r) return;
   const mode = $('#a2sGrid').value, g = a2sGrid();
-  const song = r.q ? (g.h && !r.shift && g.h.song ? g.h.song : A2Q.buildSongQ({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, regions: r.regions, mode, shift: r.shift, meter: g.meter, lineBars: g.lineBars }))
+  const song = r.q ? (g.h && !r.shift && g.h.song ? g.h.song : A2Q.buildSongQ({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, regions: r.regions, mode, shift: r.shift, meter: g.meter, lineBars: g.lineBars, tail: g.tail || null }))
     : A2S.buildSong({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, bar1: g.bar1, grid: mode === 'auto' ? 2 : +mode, regions: r.regions, dp: !!r.midi });
   A2.song = song; A2.grid = song && song.grid ? song.grid : g;
   if (song && song.grid) r.cut = song.cut;
@@ -2285,12 +2320,12 @@ function a2sBuild() {
   A2.key = key; A2.minor = C.detectMinor(song.melody, key); // 장조 / 나란한 단조
   const lyrN = A2S.parseLyrics($('#a2sLyr').value).length, used = song.lines.filter(l => l.text).length;
   const sm = song.meter || '4/4', slb = song.lineBars || 2;
-  C.setMeter(sm, slb); C.setBarMap([]); const P = C.PICKUPS[song.pickup]; syncMeter(); // 미리보기는 찾은 박자로, 지금 곡의 박자는 그대로
+  C.setMeter(sm, slb); C.setBarMap(tailMap(song)); const P = C.PICKUPS[song.pickup]; syncMeter(); // 미리보기는 찾은 박자로, 지금 곡의 박자는 그대로
   $('#a2sBpm').value = bpm;
-  $('#a2sSum').innerHTML = `<b>${C.tempoText(bpm, sm)}</b> · <b>${C.keyName(key, A2.minor)}</b> · <b>${C.meterLabel(sm)}</b> · 노래는 원곡 <b>${Math.round(song.firstBar) + 1}마디</b>부터 · ${song.lines.length * slb}마디 · 음 ${song.melody.length}개${song.pickup ? ` · 못갖춘마디(${P || song.pickup + '칸'})` : ''} · 분석: ${r.how}<br>` +
+  $('#a2sSum').innerHTML = `<b>${C.tempoText(bpm, sm)}</b> · <b>${C.keyName(key, A2.minor)}</b> · <b>${C.meterLabel(sm)}${song.tail ? ` + 줄 끝 ${C.meterLabel(song.tail)}` : ''}</b> · 노래는 원곡 <b>${Math.round(song.firstBar) + 1}마디</b>부터 · ${song.lines.length * slb}마디 · 음 ${song.melody.length}개${song.pickup ? ` · 못갖춘마디(${P || song.pickup + '칸'})` : ''} · 분석: ${r.how}<br>` +
     (lyrN ? `가사 ${lyrN}줄을 음표에 붙였어요 → 플랫폼 줄(${slb}마디)로 ${used}줄` : '<em>가사가 없어 음표만 만들었어요 — 위 칸에 가사를 붙여 넣고 다시 만들면 글자가 붙어요</em>') +
     (r.tc.length > 1 ? ` · 빠르기 후보 ${r.tc.join(', ')}` : '') + (r.autoMul && r.autoMul !== 1 && r.mul === r.autoMul ? ` · 가사 한 줄 길이에 맞게 ${r.midi ? 'MIDI ' : ''}빠르기를 ${r.autoMul < 1 ? '÷2' : '×2'}로 읽었어요` : '') + (r.cut ? ` · 간주에서 박 ${r.cut}개를 덜어 뒷 구간도 줄 첫 박에 맞췄어요` : '') + (r.midi && !A2.src ? ' · <em>원곡 MP3가 없어 악보 소리만 들을 수 있어요</em>' : '') + a2sCheck(song) + '<br><small>원곡과 함께 들어 보고 박이 어긋나면 빠르기(÷2·×2)와 첫 박을 고쳐요. 틀린 음은 새 곡으로 연 뒤 4·5단계에서 고쳐요.</small>';
-  const old = C.METER.pickup; C.setMeter(sm, slb); C.setBarMap([]); C.METER.pickup = song.pickup;
+  const old = C.METER.pickup; C.setMeter(sm, slb); C.setBarMap(tailMap(song)); C.METER.pickup = song.pickup;
   try {
     const mel = song.melody.map(n => ({ ...n, id: C.uid() }));
     SC.renderAbc($('#a2sScore'), SC.buildAbc({ tempo: bpm, key, keys: [], minor: !!A2.minor, bars: Math.max(2, song.lines.length * slb), perLine: slb === 3 ? 3 : 4, showTitle: false, pickup: song.pickup, voices: [SC.melodyVoice(mel, song.lines, null)] }));
@@ -2341,7 +2376,7 @@ $('#a2sUse').onclick = () => {
     S.title = ((A2.tag && A2.tag.title) || (A2.midi ? A2.midi.file.name.replace(/\s*\([^()]*\)\s*\.midi?$/i, '') : srcF.name).replace(/\.[^.]+$/, ''))
       .replace(/\s*\((?:lead |backing |main )?(?:vocals?|voice|보컬|노래)\)\s*$/i, '').replace(/^\d+[ _]+/, '').slice(0, 40) || '새 노래'; // 스템 이름표 '(Vocals)'는 뺀다
     S.tempo = Math.max(40, Math.min(200, Math.round(+$('#a2sBpm').value || A2.res.bpm)));
-    S.key = A2.key; S.minor = !!A2.minor; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = $('#a2sGrid').value === 'auto' ? (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2) : +$('#a2sGrid').value;
+    S.key = A2.key; S.minor = !!A2.minor; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.meters = tailMap(song); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = $('#a2sGrid').value === 'auto' ? (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2) : +$('#a2sGrid').value;
     S.lyrics = song.lines.map(l => ({ text: l.text, chorus: !!l.chorus }));
     S.melody = song.melody.map(n => ({ id: C.uid(), p: n.p, s: n.s, d: n.d, lx: n.lx }));
     const tu = 60 / S.tempo / 4;
@@ -2356,14 +2391,24 @@ $('#a2sUse').onclick = () => {
 // ── 뮤즈스코어 연동: 고친 악보(.musicxml · .mxl) 다시 불러오기 ──
 $('#mxlFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  let sc, part, song, mk;
+  let sc, part, song, mk, xm = [], xk = [];
   try {
     sc = MXL.parse(await MXL.readFile(f));
     mk = C.meterKeyOf(sc.meter[2] || sc.meter[0], sc.meter[1]);
     if (!mk) return toast(`${sc.meter[2] || sc.meter[0]}/${sc.meter[1]}박자 악보는 아직 못 읽어요 — 2/4·3/4·4/4·6/8·9/8·12/8·5/4·5/8·7/8만 돼요`);
     part = MXL.melodyPart(sc); if (!part || !part.notes.length) return toast('노래 선율이 있는 파트를 찾지 못했어요');
     const keep = C.METER.key; C.setMeter(mk);
-    try { song = MXL.toSong(sc, part, { pickups: Object.keys(C.PICKUPS).map(Number), line: C.LINE, lineBars: C.METER.lineBars }); } finally { C.setMeter(keep); }
+    // 곡 중간 박자표(v24): 마디 번호 → 마디 지도(못갖춘마디가 있으면 둘째 마디가 1마디)
+    const p0 = sc.pickup > 0 ? 1 : 0; let curK = mk; xm = [];
+    (sc.times || []).slice(1).forEach(t => { const k = C.meterKeyOf(t.sig[2] || t.sig[0], t.sig[1]); if (k && k !== curK && t.m - p0 > 0) { xm.push({ bar: t.m - p0, meter: k }); curK = k; } });
+    try {
+      if (xm.length) C.setBarMap(xm);
+      song = MXL.toSong(sc, part, { pickups: Object.keys(C.PICKUPS).map(Number), line: C.LINE, lineBars: C.METER.lineBars, ...(xm.length ? { barOf: C.barOf, barStart: C.barStart } : {}) });
+    } finally { C.setMeter(keep); syncMeter(); }
+    { const out = []; let prev = mk; for (let i = 0; i < xm.length; i++) { const a = xm[i], nx = xm[i + 1]; if (nx && nx.bar === a.bar + 1 && nx.meter === prev) { out.push({ ...a, one: 1 }); i++; } else { out.push(a); prev = a.meter; } } xm = out; } // 한 마디만 바뀌고 돌아오면 '이 마디만'
+    xk = (sc.keyAt || []).map(x => ({ bar: x.m - p0, key: x.key, ...(x.minor ? { minor: true } : {}) }));
+    const ib = song.introBars || 0; // 덜어 낸 전주 마디만큼 앞으로 — 그 안에서 바뀐 박자·조는 1마디의 것으로
+    if (ib) { const shift = l => { const a = l.filter(x => x.bar <= ib), b = l.filter(x => x.bar > ib).map(x => ({ ...x, bar: x.bar - ib })); return { at0: a[a.length - 1], rest: b }; }; const m2 = shift(xm), k2 = shift(xk); if (m2.at0) mk = m2.at0.meter; xm = m2.rest; if (k2.at0) { sc.key = k2.at0.key; sc.minor = !!k2.at0.minor; } xk = k2.rest; }
   } catch (x) { console.warn(x); return toast(x.message || '악보 파일을 읽지 못했어요'); }
   const sameSong = S.made && S.title && sc.title && S.title.trim() === sc.title.trim();
   const msg = `「${sc.title || f.name}」 — ${part.name} 파트의 선율 ${song.melody.length}음 · 가사 ${song.lines.filter(l => l.text).length}줄을 불러올까요?` + (sameSong ? ' 지금 곡의 선율·가사를 바꾸고, 모둠·역할·편성은 그대로 둬요.' : ' 새 곡으로 열어요. 지금 곡은 작업 기록에 남겨 둡니다.');
@@ -2372,7 +2417,7 @@ $('#mxlFile').onchange = async e => {
     if (!sameSong) { const old = S; S = blank(); S.group = old.group; S.roles = old.roles; S.mode = old.mode; }
     S.title = sc.title || S.title || f.name.replace(/\.[^.]+$/, '');
     if (sc.tempo) S.tempo = Math.max(40, Math.min(200, sc.tempo));
-    S.key = sc.key; S.minor = sc.minor != null ? sc.minor : C.detectMinor(song.melody, sc.key); S.keys = []; S.meter = mk; delete S.lineBars; C.setMeter(mk); S.pickup = song.pickup; C.METER.pickup = S.pickup;
+    S.key = sc.key; S.minor = sc.minor != null ? sc.minor : C.detectMinor(song.melody, sc.key); S.keys = C.cleanKeyMap(xk, S.key, S.minor); S.meter = mk; delete S.lineBars; S.meters = xm; C.setMeter(mk); S.pickup = song.pickup; C.METER.pickup = S.pickup;
     const ch = (S.lyrics || []).map(l => l.chorus);
     S.lyrics = song.lines.map((l, i) => ({ text: l.text, chorus: sameSong ? !!ch[i] : false }));
     S.melody = song.melody.map(n => ({ id: C.uid(), ...n }));
@@ -2380,6 +2425,6 @@ $('#mxlFile').onchange = async e => {
     S.take = { tempo: S.tempo, events: S.melody.map(n => ({ p: n.p, v: 90, t: +(n.s * tu).toFixed(4), d: +(n.d * tu).toFixed(4) })) };
     S.made = true; S.from = { kind: 'musicxml', name: f.name, at: Date.now() };
     U.hist = []; save(); fillSetup(); go(5);
-    toast('뮤즈스코어 악보를 불러왔어요 — 5단계에서 글자 자리를 확인하고, 6단계에서 편곡을 다시 만들어요');
+    toast('뮤즈스코어 악보를 불러왔어요' + (xm.length || S.keys.length ? ` (곡 중간 ${[xm.length ? `박자 바뀜 ${xm.length}곳` : '', S.keys.length ? `조 바뀜 ${S.keys.length}곳` : ''].filter(Boolean).join(' · ')})` : '') + ' — 5단계에서 글자 자리를 확인하고, 6단계에서 편곡을 다시 만들어요');
   }, sameSong ? '바꾸기' : '새 곡으로 열기');
 };

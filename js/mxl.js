@@ -1,6 +1,6 @@
 // 뮤즈스코어 연동: MusicXML(.musicxml · .xml · .mxl) 읽기
 // 뮤즈스코어에서 고친 악보를 다시 불러와 선율·가사·빠르기·조·못갖춘마디를 플랫폼 곡으로 되살린다
-import { unzipMidi } from './midi.js?v=23';
+import { unzipMidi } from './midi.js?v=24';
 
 const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const FIFTHS = { 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', '-1': 'F', '-2': 'Bb', '-3': 'Eb', '-4': 'Ab', '-5': 'Db', '-6': 'Gb', 7: 'Db', '-7': 'B' };
@@ -28,15 +28,18 @@ export function parse(xmlText) {
   const title = txt(kid(root, 'work'), 'work-title') || txt(root, 'movement-title') || (root.querySelector('credit-words') || {}).textContent || '';
   const names = {}; kids(kid(root, 'part-list'), 'score-part').forEach(sp => { names[sp.getAttribute('id')] = txt(sp, 'part-name') || txt(sp, 'part-abbreviation') || sp.getAttribute('id'); });
   let tempo = 0, fifths = null, meter = null, pickup = 0, mode = null;
+  const times = [], keyAt = []; // 곡 중간 박자표·조표 바뀜(v24, 첫 파트) — 마디 번호(0부터)
   const parts = kids(root, 'part').map((part, pi) => {
-    let div = 1, pos = 0, tr = 0, first = true;
+    let div = 1, pos = 0, tr = 0, first = true, cm = null;
     const notes = []; let lastStart = null;
     kids(part, 'measure').forEach((m, mi) => {
       const attr = kid(m, 'attributes');
       if (attr) {
         if (kid(attr, 'divisions')) div = +txt(attr, 'divisions') || div;
-        const k = kid(attr, 'key'); if (k && fifths == null && pi === 0) { fifths = +txt(k, 'fifths') || 0; mode = String(txt(k, 'mode') || '').trim().toLowerCase() || null; }
-        const t = kid(attr, 'time'); if (t && !meter) { const bt = String(txt(t, 'beats') || '4'); meter = [bt.split('+').reduce((a, v) => a + (+v || 0), 0) || 4, +txt(t, 'beat-type') || 4, bt]; }
+        const k = kid(attr, 'key');
+        if (k && pi === 0) { const f5 = +txt(k, 'fifths') || 0, md = String(txt(k, 'mode') || '').trim().toLowerCase() || null; if (fifths == null) { fifths = f5; mode = md; } else if (mi > 0) keyAt.push({ m: mi, fifths: f5, mode: md }); }
+        const t = kid(attr, 'time');
+        if (t) { const bt = String(txt(t, 'beats') || '4'); cm = [bt.split('+').reduce((a, v) => a + (+v || 0), 0) || 4, +txt(t, 'beat-type') || 4, bt]; if (!meter) meter = cm; if (pi === 0) times.push({ m: mi, sig: cm }); }
         const trn = kid(attr, 'transpose'); if (trn) tr = (+txt(trn, 'chromatic') || 0) + 12 * (+txt(trn, 'octave-change') || 0);
       }
       m.querySelectorAll('sound[tempo]').forEach(snd => { if (!tempo) tempo = +snd.getAttribute('tempo'); });
@@ -64,13 +67,13 @@ export function parse(xmlText) {
       const len = Math.max(maxEnd, cur) - start;
       if (first && pi === 0 && (m.getAttribute('implicit') === 'yes' || (meter && len > 0 && len < meter[0] * 16 / meter[1] - .01))) pickup = Math.round(len);
       first = false;
-      pos = start + (len > 0 ? len : (meter ? meter[0] * 16 / meter[1] : 16));
+      pos = start + (len > 0 ? len : (cm ? cm[0] * 16 / cm[1] : 16));
     });
     return { id: part.getAttribute('id'), name: names[part.getAttribute('id')] || `파트 ${pi + 1}`, notes, transposed: tr };
   });
   // 못갖춘마디: 첫 마디 길이만큼 앞으로(1마디 첫 박 = 0)
   parts.forEach(pt => pt.notes.forEach(n => { n.s -= pickup; }));
-  return { title: String(title).trim(), tempo: Math.round(tempo) || 0, key: FIFTHS[fifths ?? 0] || 'C', minor: mode === 'minor' ? true : mode ? false : null, meter: meter || [4, 4], pickup, parts };
+  return { title: String(title).trim(), tempo: Math.round(tempo) || 0, key: FIFTHS[fifths ?? 0] || 'C', minor: mode === 'minor' ? true : mode ? false : null, times, keyAt: keyAt.map(x => ({ m: x.m, key: FIFTHS[x.fifths] || 'C', minor: x.mode === 'minor' })), meter: meter || [4, 4], pickup, parts };
 }
 
 // 노래 파트 고르기: 가사가 가장 많은 파트(없으면 첫 파트)
@@ -81,18 +84,21 @@ export function melodyPart(sc) {
 }
 
 // 플랫폼 곡으로: 2마디 한 줄 가사(낱말 띄어쓰기는 syllabic로 되살림) + 음표(lx)
-export function toSong(sc, part, { pickups = [0, 2, 4, 6, 8, 12], line = 32, lineBars = 2 } = {}) {
+// lineOf · lineAt(v24): 곡 중간 박자가 바뀌면 줄 경계를 마디 지도로(lineAt(li) = li번째 줄 첫 마디의 시작 칸)
+export function toSong(sc, part, { pickups = [0, 2, 4, 6, 8, 12], line = 32, lineBars = 2, barOf = null, barStart = null } = {}) {
   const P = pickups.reduce((a, v) => Math.abs(v - sc.pickup) < Math.abs(a - sc.pickup) ? v : a, 0);
   let notes = part.notes.filter(n => n.s >= -P).map(n => ({ ...n, s: Math.round(n.s), d: Math.max(1, Math.round(n.d)) }));
-  const lineOf = s => Math.floor((s + P) / line);
+  const lineOf = barOf ? s => Math.floor(barOf(s + P) / lineBars) : s => Math.floor((s + P) / line);
   // 노래가 나오기 전의 빈 줄(전주 마디)은 덜어 낸다 — 전주는 6단계 편곡에서 다시 붙인다
   const lead = notes.length ? Math.max(0, lineOf(Math.min(...notes.map(n => n.s)))) : 0;
-  if (lead) notes = notes.map(n => ({ ...n, s: n.s - lead * line }));
-  const nLines = Math.max(1, notes.length ? lineOf(Math.max(...notes.map(n => n.s))) + 1 : 1);
+  const sh = barStart ? barStart(lead * lineBars) : lead * line;
+  if (lead) notes = notes.map(n => ({ ...n, s: n.s - sh }));
+  const lineOf2 = barStart && lead ? s => lineOf(s + sh) - lead : lineOf;
+  const nLines = Math.max(1, notes.length ? lineOf2(Math.max(...notes.map(n => n.s))) + 1 : 1);
   const lines = Array.from({ length: nLines }, () => ({ text: '', chorus: false }));
   const melody = []; const seen = new Set();
   notes.forEach(n => {
-    const li = lineOf(n.s), firstInLine = !seen.has(li); seen.add(li);
+    const li = lineOf2(n.s), firstInLine = !seen.has(li); seen.add(li);
     let lx = 'n';
     if (n.ly && n.ly.t) {
       const sy = [...n.ly.t].filter(ch => /[\p{L}\p{N}]/u.test(ch));

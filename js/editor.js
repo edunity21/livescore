@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=23';
-import * as SC from './score.js?v=23';
-import * as SND from './sound.js?v=23';
+import * as C from './core.js?v=24';
+import * as SC from './score.js?v=24';
+import * as SND from './sound.js?v=24';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -671,19 +671,21 @@ export function createEditor(host, opts) {
       <div class="ks-mode"><label><input type="radio" name="tsm" value="one" checked><span><b>이 마디만</b><small>다음 마디는 앞 박자로(구절 끝 2/4 한 마디 같은 곳)</small></span></label>
       <label><input type="radio" name="tsm" value="from"><span><b>이 마디부터</b><small>다음 박자 바뀜 앞까지 이 박자</small></span></label>
       <label><input type="radio" name="tsm" value="lines"><span><b>가사 줄 끝 마디마다</b><small>줄마다 마지막 마디만 이 박자(수노 ‘a 2/4 bar at each phrase ending’)</small></span></label></div>
+      <label class="q-chk ts-fitrow"><input type="checkbox" class="ts-fit" checked><span><b>마디 안 음 그대로</b> — 뒤 음악을 당기거나 밀어 가사 줄을 지켜요(끄면 음 자리는 두고 세로줄만 다시 나눠요)</span></label>
       <div class="ks-go"><button type="button" class="btn sm" data-ts="set">박자 바꾸기</button>${at ? '<button type="button" class="btn sm ghost" data-ts="del">이 바뀜 지우기</button>' : ''}</div>
       <div class="ks-auto">${list.length ? '<button type="button" data-ts="clear">박자 바뀜 모두 지우기</button>' : ''}</div>
       ${list.length ? `<ul class="ks-list">${list.slice(0, 12).map(x => `<li><b>${x.bar + 1}마디</b> → ${C.meterLabel(x.meter)}${x.one ? ' (그 마디만)' : ''}</li>`).join('')}${list.length > 12 ? `<li>… 모두 ${list.length}곳</li>` : ''}</ul>` : '<p class="ks-none">음표 자리는 그대로 두고 마디줄만 새로 그어요(피날레처럼 다시 마디 나누기).</p>'}`;
     host.appendChild(pop);
     const hr = host.getBoundingClientRect(), br = btn.getBoundingClientRect();
     pop.style.top = (br.bottom - hr.top + 8) + 'px'; pop.style.right = Math.max(8, hr.right - br.right) + 'px';
+    pop.querySelectorAll('[name=tsm]').forEach(r => { r.onchange = () => { pop.querySelector('.ts-fit').checked = r.value !== 'from'; }; }); // '이 마디부터'는 대개 다시 마디 나누기
     pop.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.classList.contains('ep-x')) return pop.remove();
       const act = b.dataset.ts; if (!act) return;
-      const to = pop.querySelector('.ks-key').value, mode = pop.querySelector('[name=tsm]:checked').value;
+      const to = pop.querySelector('.ks-key').value, mode = pop.querySelector('[name=tsm]:checked').value, fit = pop.querySelector('.ts-fit').checked;
       pop.remove();
-      const msg = act === 'set' ? K.set(bar, to, mode) : act === 'del' ? K.remove(bar) : K.clear();
+      const msg = act === 'set' ? K.set(bar, to, mode, fit) : act === 'del' ? K.remove(bar, fit) : K.clear(fit);
       E.sel = null; render(); if (msg && opts.toast) opts.toast(msg);
     });
     setTimeout(() => { const off = e => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); }, 0);

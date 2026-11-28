@@ -4,18 +4,32 @@
 // ② 박마다 음표 자리 맞춤: 박마다 4분·8분·16분 중 가장 단순하면서 잘 맞는 자리(루바토로 생긴 점16분 같은 군더더기를 없앤다)
 // ③ 마디·줄 맞춤: 첫 박 × 못갖춘마디 × 구간마다 어긋남 가설을 모두 견줘 가사 줄이 2마디 줄에 가장 잘 맞는 것
 // ④ 가사 붙임새: 줄 안에서 글자마다 음 묶음 — 실러빅(한 글자 한 음) · 네우마틱(2~4음) · 멜리스마틱(5음 이상)
-import { timeToUnits, beatTrack, tempoCandidates, parseLyrics, sylOf, scaleBeats, bestOffset, FPS, INSTR } from './a2s.js?v=23';
-import { METERS } from './core.js?v=23';
+import { timeToUnits, beatTrack, tempoCandidates, parseLyrics, sylOf, scaleBeats, bestOffset, FPS, INSTR } from './a2s.js?v=24';
+import { METERS } from './core.js?v=24';
 
 // ── 박자 틀(v17) ── U: 박 하나(세는 박)의 16분 칸 수 — 홑박자 4(♩) · 겹박자 6(♩.) · 8분 혼합박자 2(♪)
 //   bar: 마디 칸 수 · nb: 마디의 박 수 · line: 가사 한 줄 칸 수 · w(u): 마디 안 자리의 셈여림 무게
-export function meterGeom(key = '4/4', lineBars = 0) {
+export function meterGeom(key = '4/4', lineBars = 0, tail = null) {
   const k = METERS[key] ? key : '4/4', m = METERS[k];
   const U = m.kind === 'compound' ? 6 : m.d === 8 ? 2 : 4, bar = m.beats.reduce((a, v) => a + v, 0), lb = lineBars || m.line;
   const gs = [], bs = []; let a = 0; m.groups.forEach(g => { gs.push(a); a += g; }); a = 0; m.beats.forEach(b => { bs.push(a); a += b; });
   const w = u => { const r = ((u % bar) + bar) % bar; return r === 0 ? 1 : gs.includes(r) ? .8 : bs.includes(r) ? .55 : r % 2 === 0 ? .3 : .12; };
   const subs = U === 6 ? [[1, 0], [3, .6], [6, 2.2]] : U === 2 ? [[1, 0], [2, .9]] : [[1, 0], [2, .6], [4, 2.2]];
-  return { key: k, kind: m.kind, U, bar, nb: bar / U, lineBars: lb, line: bar * lb, w, subs, gs, bs, pickups: [0, 2, 4, 6, 8, 12].filter(u => u < bar) };
+  const g = { key: k, kind: m.kind, U, bar, nb: bar / U, lineBars: lb, line: bar * lb, w, subs, gs, bs, pickups: [0, 2, 4, 6, 8, 12].filter(u => u < bar), tail: null,
+    barPos: u => ((u % bar) + bar) % bar, barsOf: u => u / bar };
+  // 줄 끝 마디만 다른 박자(v24): [Verse: 4/4 with a 2/4 bar at each phrase ending] → 한 줄 = 4/4 × (줄 마디 수 − 1) + 2/4
+  const t = tail && tail !== k && METERS[tail], tb = t ? t.beats.reduce((a, v) => a + v, 0) : 0;
+  if (t && lb >= 2 && tb % U === 0) {
+    const head = bar * (lb - 1), line = head + tb, tgs = [], tbs = []; let c = 0; t.groups.forEach(x => { tgs.push(c); c += x; }); c = 0; t.beats.forEach(x => { tbs.push(c); c += x; });
+    const inLine = u => ((u % line) + line) % line;
+    Object.assign(g, {
+      tail, tailBar: tb, line,
+      w: u => { const r = inLine(u); if (r < head) return w(r % bar); const q = r - head; return q === 0 ? 1 : tgs.includes(q) ? .8 : tbs.includes(q) ? .55 : q % 2 === 0 ? .3 : .12; },
+      barPos: u => { const r = inLine(u); return r < head ? r % bar : r - head; },
+      barsOf: u => Math.floor(u / line) * lb + (inLine(u) < head ? inLine(u) / bar : lb - 1 + (inLine(u) - head) / tb)
+    });
+  }
+  return g;
 }
 let G = meterGeom('4/4'); // 지금 맞추는 박자(buildSongQ가 정한다)
 
@@ -307,8 +321,8 @@ function cutBeats(beats, cuts) { // cuts: [{ at: 박 번호(가운데), n }]
 // ③+④ 곡 만들기(v13): 음(초) + 다듬은 박 + 가사 → 플랫폼 곡(2마디 한 줄, 16분음표 칸)
 // shift: 손으로 옮긴 첫 박(박 수) · mode: 'auto' | 2 | 1
 // meter · lineBars: 박자와 가사 한 줄 마디 수(v17) — beats는 그 박자의 '세는 박'(♩ · ♩. · ♪) 시각
-export function buildSongQ({ notes, lyrics, beats, regions = null, mode = 'auto', shift = 0, pickups = null, meter = '4/4', lineBars = 0 }) {
-  const keep = G; G = meterGeom(meter, lineBars);
+export function buildSongQ({ notes, lyrics, beats, regions = null, mode = 'auto', shift = 0, pickups = null, meter = '4/4', lineBars = 0, tail = null }) {
+  const keep = G; G = meterGeom(meter, lineBars, tail);
   try { return buildQ({ notes, lyrics, beats, regions, mode, shift, pickups: pickups || G.pickups }); } finally { G = keep; }
 }
 function buildQ({ notes, lyrics, beats, regions, mode, shift, pickups }) {
@@ -321,10 +335,11 @@ function buildQ({ notes, lyrics, beats, regions, mode, shift, pickups }) {
   let q = quantize(vn, beats, { mode, geom: G });
   const gnotes = gr => q.filter(x => inRegion(x, gr.r));
   // 첫 박 가설 점수(가사가 없을 때 · 보탬): 긴 음과 쉼 뒤 음이 센 박에
-  const metPrior = bar0 => { let v = 0; q.forEach((x, i) => { const w = Math.min(4, (x.e - x.s) / 4) + (i && x.s - q[i - 1].e >= 4 ? 1 : 0); const m = (((x.s - bar0) % BR) + BR) % BR; v += m === 0 ? w : G.gs.includes(m) ? w * .4 : 0; }); return v; };
+  const metPrior = bar0 => { let v = 0; q.forEach((x, i) => { const w = Math.min(4, (x.e - x.s) / 4) + (i && x.s - q[i - 1].e >= 4 ? 1 : 0); const m = G.barPos(x.s - bar0); v += m === 0 ? w : G.gs.includes(m) ? w * .4 : 0; }); return v; };
   // ── 가설 견주기: 첫 박 4 × 못갖춘마디 6 × 구간마다 줄 어긋남 0~7박 ──
   const hyps = [];
-  for (let k = 0; k < nb; k++) for (const pk of pickups) {
+  const nk = G.tail ? LN / U : nb; // 줄 끝 마디가 다르면 첫 박 가설은 한 줄 안 어느 박이든
+  for (let k = 0; k < nk; k++) for (const pk of pickups) {
     const bar0 = k * U; let cost = pk * .04 - metPrior(bar0) * .03, offs = [], acc = 0;
     groups.forEach((gr, gi) => {
       const ns = gnotes(gr); if (!ns.length) { offs.push(0); return; }
@@ -344,7 +359,7 @@ function buildQ({ notes, lyrics, beats, regions, mode, shift, pickups }) {
   hyps.sort((a, b) => a.cost - b.cost);
   let h = hyps[0];
   if (shift) { // 손으로 옮긴 첫 박: 그 첫 박에서 가장 나은 가설
-    const k2 = (((h.k + shift) % nb) + nb) % nb; h = hyps.find(x => x.k === k2) || h;
+    const k2 = (((h.k + shift) % nk) + nk) % nk; h = hyps.find(x => x.k === k2) || h;
   }
   // ── 고른 가설대로 간주에서 박을 덜고 다시 맞춘다 ──
   const cuts = []; let fb = beats;
@@ -428,10 +443,10 @@ function buildQ({ notes, lyrics, beats, regions, mode, shift, pickups }) {
   const lyricLines = L.map(l => ({ text: l.text.replace(/\s+/g, ' ').trim(), chorus: l.total > 0 && l.chorus * 2 >= l.total, sec: l.sec }));
   const count = { syllabic: 0, neumatic: 0, melismatic: 0 }; kinds.forEach(k => { if (count[k.kind] != null) count[k.kind]++; });
   return {
-    melody: mel, lines: lyricLines, pickup, firstBar: base / BR - h.k / nb, offsetBeat: h.k + base / U - bar0 / U - pickup / U,
+    melody: mel, lines: lyricLines, pickup, firstBar: G.barsOf(base) - h.k / nb, offsetBeat: h.k + base / U - bar0 / U - pickup / U,
     grid: { beats: fb, bar1: h.k }, cut: cuts.reduce((a, c) => a + c.n, 0), kinds, count,
     hyps: hyps.slice(0, 3).map(x => ({ k: x.k, pk: x.pk, cost: +x.cost.toFixed(2) })), base,
-    meter: G.key, lineBars: G.lineBars, geom: { U, nb, bar: BR, line: LN }, cost: h.cost, nHyp: hyps.length
+    meter: G.key, lineBars: G.lineBars, tail: G.tail, geom: { U, nb, bar: BR, line: LN }, cost: h.cost, nHyp: hyps.length
   };
 }
 
@@ -442,6 +457,17 @@ export function meterHints(text) {
   String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
     const ln = raw.trim(), tag = ln.match(/^\[([^\]]*)\]$/);
     if (tag) { const m = tag[1].match(/(\d{1,2})\s*\/\s*(4|8)\b/); cur = m ? `${m[1]}/${m[2]}` : null; return; }
+    if (cur && ln.replace(/\[[^\]]*\]/g, '').trim()) out[cur] = (out[cur] || 0) + 1;
+  });
+  return out;
+}
+// 줄 끝 마디 박자 힌트(v24): [Verse 1: 4/4 with a 2/4 bar at each phrase ending] · [Chorus: 3/4, 줄 끝 2/4] → { '4/4>2/4': 노래하는 줄 수 }
+const PHRASE_END = /(each|every|all)\s+(phrase|line|verse line)|phrase[- ]?end|line[- ]?end|end of (each|every) (phrase|line)|cadence|줄\s*끝|악구\s*끝|프레이즈/i;
+export function tailHints(text) {
+  const out = {}; let cur = null;
+  String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
+    const ln = raw.trim(), tag = ln.match(/^\[([^\]]*)\]$/);
+    if (tag) { const ms = [...tag[1].matchAll(/(\d{1,2})\s*\/\s*(4|8)\b/g)].map(x => `${x[1]}/${x[2]}`); cur = ms.length >= 2 && ms[1] !== ms[0] && PHRASE_END.test(tag[1]) && METERS[ms[0]] && METERS[ms[1]] ? `${ms[0]}>${ms[1]}` : null; return; }
     if (cur && ln.replace(/\[[^\]]*\]/g, '').trim()) out[cur] = (out[cur] || 0) + 1;
   });
   return out;
@@ -462,9 +488,25 @@ function pulseGrid(fine, n, notes, ibi) {
 const PULSE_BPM = { 4: [40, 170], 6: [28, 110], 2: [90, 340] };
 // 박자 × 세는 박 크기 × 줄 마디 수 가설마다 곡을 만들어 보고 가장 잘 맞는 것
 //  점수 = 가사 줄·마디 맞춤(buildSongQ) + 박에 엇갈린 음(당김음) + 자리 복잡도 + 한 줄 길이 어긋남 + 힌트·흔한 박자 덤
-export function findMeter({ notes, lyrics = '', beats, regions = null, mode = 'auto', meters = null, lineBars = 0, keep = 7 }) {
+// MIDI 박자표(v24): 4/4 하나뿐이면(수노 기본값) 힌트로 쓰지 않는다 — 여러 박자가 섞였거나 4/4가 아닐 때만
+//  tsigs: [{ beat(♩ 단위), n, d }] → { meters: { '3/4': 마디 수 }, tails: { '4/4>2/4': 번 } }
+export function midiMeterHints(tsigs, endBeat = 0) {
+  const ev = (tsigs || []).filter(x => METERS[`${x.n}/${x.d}`]).map(x => ({ beat: x.beat, k: `${x.n}/${x.d}` })).sort((a, b) => a.beat - b.beat);
+  const out = { meters: {}, tails: {} }; if (!ev.length) return out;
+  if (new Set(ev.map(x => x.k)).size === 1 && ev[0].k === '4/4') return out;
+  const qOf = k => { const m = METERS[k]; return m.beats.reduce((a, v) => a + v, 0) / 4; }; // 마디 길이(♩)
+  const runs = ev.map((x, i) => ({ k: x.k, bars: Math.max(0, Math.round(((ev[i + 1] ? ev[i + 1].beat : Math.max(endBeat, x.beat + qOf(x.k))) - x.beat) / qOf(x.k))) })).filter(r => r.bars);
+  runs.forEach(r => { out.meters[r.k] = (out.meters[r.k] || 0) + r.bars; });
+  const base = Object.keys(out.meters).sort((a, b) => out.meters[b] * qOf(b) - out.meters[a] * qOf(a))[0];
+  runs.forEach((r, i) => { if (r.k !== base && r.bars === 1 && i && runs[i - 1].k === base) out.tails[`${base}>${r.k}`] = (out.tails[`${base}>${r.k}`] || 0) + 1; });
+  Object.keys(out.tails).forEach(k => { if (out.tails[k] < 2) delete out.tails[k]; else { const t = k.split('>')[1]; out.meters[t] -= out.tails[k]; if (out.meters[t] <= 0) delete out.meters[t]; } });
+  return out;
+}
+export function findMeter({ notes, lyrics = '', beats, regions = null, mode = 'auto', meters = null, lineBars = 0, keep = 7, extra = null }) {
   if (!notes.length || beats.length < 4) return [];
-  const lines = parseLyrics(lyrics), nL = lines.length, hints = meterHints(lyrics), hN = Object.values(hints).reduce((a, v) => a + v, 0);
+  const hints = meterHints(lyrics);
+  if (extra && extra.meters) { const tot = Object.values(extra.meters).reduce((a, v) => a + v, 0) || 1; Object.entries(extra.meters).forEach(([k, v]) => { hints[k] = (hints[k] || 0) + 6 * v / tot; }); }
+  const lines = parseLyrics(lyrics), nL = lines.length, hN = Object.values(hints).reduce((a, v) => a + v, 0);
   const ibi = medIbi(beats, notes[0].t, notes[notes.length - 1].t);
   // 가사 한 줄의 평균 길이(초): 노래 구간 길이 ÷ 줄 수
   let lineSec = 0; if (nL && regions && regions.length) lineSec = regions.reduce((a, r) => a + r[1] - r[0], 0) / nL;
@@ -474,26 +516,34 @@ export function findMeter({ notes, lyrics = '', beats, regions = null, mode = 'a
   const bonusOf = mk => (hN ? -1.2 * (hints[mk] || 0) / hN : 0) + (mk === '4/4' ? -.25 : mk === '3/4' || mk === '6/8' ? -.1 : 0);
   // 1차: 박자 × 박 크기 × 줄 마디 수 — 음표 자리만으로 빠르게 견준다
   const pre = [], grids = new Map();
+  // 줄 끝 마디만 다른 박자 가설은 가사 태그에 적혀 있을 때만(v24)
+  const th = tailHints(lyrics); if (extra && extra.tails) Object.entries(extra.tails).forEach(([k, v]) => { th[k] = (th[k] || 0) + Math.min(8, v); });
+  const tN = Object.values(th).reduce((a, v) => a + v, 0);
+  const tailsOf = mk => Object.keys(th).filter(x => x.startsWith(mk + '>')).map(x => ({ tail: x.split('>')[1], b: -.9 * th[x] / Math.max(1, tN, hN) }));
   for (const mk of list) {
     const g0 = meterGeom(mk), [lo, hi] = PULSE_BPM[g0.U];
     for (const n of RATIOS) {
       const ps = ibi * n / 6, bpm = 60 / ps; if (bpm < lo || bpm > hi) continue;
       const barSec = ps * g0.nb;
-      let fits = (lineBars ? [lineBars] : [2, 3, 4]).map(lb => ({ lb, f: lineSec ? Math.abs(Math.log2(lineSec / (lb * barSec))) : (lb === g0.lineBars ? 0 : .5) }));
-      fits = fits.filter(x => x.f < .42 || lineBars).sort((a, b) => a.f - b.f).slice(0, 2);
-      if (!fits.length) continue;
-      if (!grids.has(n)) grids.set(n, pulseGrid(fine, n, notes, ibi));
-      const pg = grids.get(n), qn = quantize(notes, pg.beats, { mode, geom: g0 }), rh = rhythm(qn, g0);
-      fits.forEach(({ lb, f }) => pre.push({ meter: mk, lineBars: lb, n, off: pg.o, bpm, beats: pg.beats, f, rh, quick: rh.syn / Math.max(1, qn.length) * 12 + rh.cx * 2 + f * 3 + bonusOf(mk) + (n === 6 ? 0 : .15) }));
+      for (const tv of [{ tail: null, b: 0 }, ...tailsOf(mk)]) {
+        const tSec = tv.tail ? ps * meterGeom(tv.tail).bar / g0.U : 0, lineDur = lb => tv.tail ? (lb - 1) * barSec + tSec : lb * barSec;
+        if (tv.tail && meterGeom(mk, 2, tv.tail).tail == null) continue;
+        let fits = (lineBars ? [lineBars] : tv.tail ? [2, 3, 4] : [2, 3, 4]).map(lb => ({ lb, f: lineSec ? Math.abs(Math.log2(lineSec / lineDur(lb))) : (lb === g0.lineBars ? 0 : .5) }));
+        fits = fits.filter(x => x.f < .42 || lineBars).sort((a, b) => a.f - b.f).slice(0, 2);
+        if (!fits.length) continue;
+        if (!grids.has(n)) grids.set(n, pulseGrid(fine, n, notes, ibi));
+        const pg = grids.get(n), qn = quantize(notes, pg.beats, { mode, geom: g0 }), rh = rhythm(qn, g0);
+        fits.forEach(({ lb, f }) => pre.push({ meter: mk, lineBars: lb, ...(tv.tail ? { tail: tv.tail, tb: tv.b } : {}), n, off: pg.o, bpm, beats: pg.beats, f, rh, quick: rh.syn / Math.max(1, qn.length) * 12 + rh.cx * 2 + f * 3 + bonusOf(mk) + tv.b + (n === 6 ? 0 : .15) }));
+      }
     }
   }
   pre.sort((a, b) => a.quick - b.quick);
   // 2차: 앞선 가설만 가사 줄·마디까지 맞춰 본다
   const res = [];
   pre.slice(0, keep).forEach(h => {
-    const song = buildSongQ({ notes, lyrics, beats: h.beats, regions, mode, meter: h.meter, lineBars: h.lineBars });
+    const song = buildSongQ({ notes, lyrics, beats: h.beats, regions, mode, meter: h.meter, lineBars: h.lineBars, tail: h.tail || null });
     if (!song) return;
-    const rh = rhythm(song.melody, meterGeom(h.meter, h.lineBars)), bonus = bonusOf(h.meter);
+    const rh = rhythm(song.melody, meterGeom(h.meter, h.lineBars, h.tail || null)), bonus = bonusOf(h.meter) + (h.tb || 0);
     h.score = song.cost + rh.syn * .35 + rh.cx * 2 + h.f * 3 + bonus + (h.n === 6 ? 0 : .15);
     h.parts = { fit: +song.cost.toFixed(2), syn: +rh.syn.toFixed(1), cx: +rh.cx.toFixed(2), line: +h.f.toFixed(2), bonus: +bonus.toFixed(2), quick: +h.quick.toFixed(2) };
     h.song = song; res.push(h);
