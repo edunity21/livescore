@@ -1,6 +1,6 @@
 // 뮤즈스코어 연동: MusicXML(.musicxml · .xml · .mxl) 읽기
 // 뮤즈스코어에서 고친 악보를 다시 불러와 선율·가사·빠르기·조·못갖춘마디를 플랫폼 곡으로 되살린다
-import { unzipMidi } from './midi.js?v=22';
+import { unzipMidi } from './midi.js?v=23';
 
 const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const FIFTHS = { 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', '-1': 'F', '-2': 'Bb', '-3': 'Eb', '-4': 'Ab', '-5': 'Db', '-6': 'Gb', 7: 'Db', '-7': 'B' };
@@ -27,7 +27,7 @@ export function parse(xmlText) {
   if (root.tagName === 'score-timewise') throw new Error('timewise 형식은 아직 읽지 못해요 — 뮤즈스코어에서 다시 내보내 주세요');
   const title = txt(kid(root, 'work'), 'work-title') || txt(root, 'movement-title') || (root.querySelector('credit-words') || {}).textContent || '';
   const names = {}; kids(kid(root, 'part-list'), 'score-part').forEach(sp => { names[sp.getAttribute('id')] = txt(sp, 'part-name') || txt(sp, 'part-abbreviation') || sp.getAttribute('id'); });
-  let tempo = 0, fifths = null, meter = null, pickup = 0;
+  let tempo = 0, fifths = null, meter = null, pickup = 0, mode = null;
   const parts = kids(root, 'part').map((part, pi) => {
     let div = 1, pos = 0, tr = 0, first = true;
     const notes = []; let lastStart = null;
@@ -35,7 +35,7 @@ export function parse(xmlText) {
       const attr = kid(m, 'attributes');
       if (attr) {
         if (kid(attr, 'divisions')) div = +txt(attr, 'divisions') || div;
-        const k = kid(attr, 'key'); if (k && fifths == null && pi === 0) fifths = +txt(k, 'fifths') || 0;
+        const k = kid(attr, 'key'); if (k && fifths == null && pi === 0) { fifths = +txt(k, 'fifths') || 0; mode = String(txt(k, 'mode') || '').trim().toLowerCase() || null; }
         const t = kid(attr, 'time'); if (t && !meter) { const bt = String(txt(t, 'beats') || '4'); meter = [bt.split('+').reduce((a, v) => a + (+v || 0), 0) || 4, +txt(t, 'beat-type') || 4, bt]; }
         const trn = kid(attr, 'transpose'); if (trn) tr = (+txt(trn, 'chromatic') || 0) + 12 * (+txt(trn, 'octave-change') || 0);
       }
@@ -70,7 +70,7 @@ export function parse(xmlText) {
   });
   // 못갖춘마디: 첫 마디 길이만큼 앞으로(1마디 첫 박 = 0)
   parts.forEach(pt => pt.notes.forEach(n => { n.s -= pickup; }));
-  return { title: String(title).trim(), tempo: Math.round(tempo) || 0, key: FIFTHS[fifths ?? 0] || 'C', meter: meter || [4, 4], pickup, parts };
+  return { title: String(title).trim(), tempo: Math.round(tempo) || 0, key: FIFTHS[fifths ?? 0] || 'C', minor: mode === 'minor' ? true : mode ? false : null, meter: meter || [4, 4], pickup, parts };
 }
 
 // 노래 파트 고르기: 가사가 가장 많은 파트(없으면 첫 파트)

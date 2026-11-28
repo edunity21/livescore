@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=22';
-import * as SND from './sound.js?v=22';
-import * as MIDI from './midi.js?v=22';
-import * as SC from './score.js?v=22';
-import * as HUM from './hum.js?v=22';
+import * as C from './core.js?v=23';
+import * as SND from './sound.js?v=23';
+import * as MIDI from './midi.js?v=23';
+import * as SC from './score.js?v=23';
+import * as HUM from './hum.js?v=23';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=22';
-import * as PLUS from './plus.js?v=22';
-import * as ORCH from './orch.js?v=22';
-import * as CAM from './cam.js?v=22';
-import * as A2S from './a2s.js?v=22';
-import * as A2Q from './a2q.js?v=22';
-import * as MXL from './mxl.js?v=22';
+import { createEditor, activeEditor } from './editor.js?v=23';
+import * as PLUS from './plus.js?v=23';
+import * as ORCH from './orch.js?v=23';
+import * as CAM from './cam.js?v=23';
+import * as A2S from './a2s.js?v=23';
+import * as A2Q from './a2q.js?v=23';
+import * as MXL from './mxl.js?v=23';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,7 +28,7 @@ const durLabel = d => DUR[d] || (d / 4) + '박';
 function blank() {
   return {
     v: 1, title: '', group: '', reflect: { items: {}, good: '', next: '' }, roles: { lyric: '', compose: '', arrange: '', record: '', present: '' }, mode: 'keys',
-    tempo: 92, key: 'C', meter: '4/4', keys: [], meters: [], pickup: 0, lyrics: [0, 1, 2, 3].map(() => ({ text: '', chorus: false })), take: null, grid: 2, melody: [],
+    tempo: 92, key: 'C', meter: '4/4', keys: [], meters: [], minor: false, pickup: 0, lyrics: [0, 1, 2, 3].map(() => ({ text: '', chorus: false })), take: null, grid: 2, melody: [],
     arr: { settings: { genre: 'pop', mood: 'bright', inst: ['drums', 'bass', 'keys', 'guitar'], ens: ORCH.defaultEns(), intro: 2, range: 'all', hv: 19, perBar: 'auto' }, versions: [], chosen: null, scene: '', why: '', nv: null },
     base: null, decisions: {}, log: [], step: 1, made: false,
   };
@@ -47,7 +47,8 @@ function migrate(x) { // 예전 프로젝트: 악기 고르기 → 편성(인원
   st.ens = { ...ORCH.defaultEns(), ...Object.fromEntries(Object.keys(ORCH.defaultEns()).filter(k => k !== 'vocal').map(k => [k, 0])), ...st.ens };
   if (x.pickup == null) x.pickup = 0;
   if (!x.meter || !C.METERS[x.meter]) x.meter = '4/4'; // 예전 곡은 4/4
-  x.keys = C.cleanKeyMap(Array.isArray(x.keys) ? x.keys : [], x.key || 'C'); // 곡 중간 조바꿈(v20)
+  x.minor = !!x.minor; // 나란한 단조(v23)
+  x.keys = C.cleanKeyMap(Array.isArray(x.keys) ? x.keys : [], x.key || 'C', x.minor); // 곡 중간 조바꿈(v20)
   x.meters = (Array.isArray(x.meters) ? x.meters : []).filter(m => m && C.METERS[m.meter] && m.bar >= 0); // 변박자(v22)
   if (![2, 3, 4].includes(x.lineBars) || x.lineBars === C.METERS[x.meter].line) delete x.lineBars; // 가사 한 줄 마디 수(박자 기본과 다를 때만)
   C.setMeter(x.meter, x.lineBars); C.METER.pickup = x.pickup;
@@ -77,7 +78,8 @@ function totalBars() {
   return Math.max(2, S.lyrics.length * C.METER.lineBars, end > 0 ? C.barOf(end - 1) + 1 : 0);
 }
 const units = () => C.barStart(totalBars());
-const LB = () => C.METER.lineBars; // 가사 한 줄 마디 수(4/4는 2)
+const LB = () => C.METER.lineBars;
+const KN = (k = S.key, mi = !!S.minor) => C.keyName(k, mi); // 곡의 조 이름(단조면 나란한 단조) // 가사 한 줄 마디 수(4/4는 2)
 const tempoLabel = t => { const m = C.tempoMark(t); return `${m.unit}=${m.bpm}`; };
 // 메트로놈 클릭 자리(초): 예비 한 마디 + bars마디, 마디마다 박 시작 — 첫 박 강세
 function clickTimes(tempo, start, bars) { const tu = 60 / tempo / 4, bs = C.beatStarts(), out = []; for (let b = 0; b < bars + 1; b++) bs.forEach((x, i) => out.push({ t: start + (b * C.BAR + x) * tu, acc: i === 0, pre: b === 0 })); return out; }
@@ -471,7 +473,7 @@ $('#pickSel').onchange = e => {
   }
 };
 // 박자 바꾸기: 음표 자리(16분음표 칸)는 그대로, 마디 나눔·줄·반주 무늬가 새 박자로
-function syncMeter() { const k = S.meter || '4/4', lb = S.lineBars || C.METERS[k].line; if (C.METER.key !== k || C.METER.lineBars !== lb || C.BARMAP.base !== k) C.setMeter(k, lb); C.setBarMap(S.meters || []); C.setKeyMap(S.keys || []); }
+function syncMeter() { const k = S.meter || '4/4', lb = S.lineBars || C.METERS[k].line; if (C.METER.key !== k || C.METER.lineBars !== lb || C.BARMAP.base !== k) C.setMeter(k, lb); C.setBarMap(S.meters || []); C.setKeyMap(S.keys || [], !!S.minor); }
 $('#meterSel').onchange = e => {
   const to = e.target.value, from = S.meter || '4/4'; if (to === from) return;
   const apply = () => {
@@ -495,16 +497,23 @@ $('#lineSel').onchange = e => {
   apply();
 };
 $('#keySel').onchange = e => {
-  const old = S.key, to = e.target.value;
-  if (!S.melody.length || old === to) { S.key = to; save(); return; }
+  const old = S.key, [to, m] = e.target.value.split(':'), mi = m === 'm';
+  if (mi !== !!S.minor) { S.minor = mi; S.keys = C.cleanKeyMap(S.keys, S.key, mi); syncMeter(); const v = chosen(); if (v && v.source === 'auto') rebuildParts(v, S.melody); }
+  if (!S.melody.length || old === to) { S.key = to; save(); refresh(); if (old === to) toast(`${KN()} — ${mi ? '단조 화성(i·iv·V·VI…)으로 코드를 붙여요' : '장조 화성으로 코드를 붙여요'}`); return; }
   const sh = C.keyShift(old, to);
   S.key = to; save();
   if (!sh) { refresh(); return; } // 딴이름한소리조(올림바 ↔ 내림사): 조표만
-  ask(`선율도 ${C.KEYS[to].name}으로 옮길까요? (${sh > 0 ? '반음 ' + sh + '개 위로' : '반음 ' + -sh + '개 아래로'}) 옮기지 않으면 조표만 바뀌어요.`, () => { transposeAll(sh, old); toast(`곡 전체를 ${C.KEYS[to].name}으로 옮겼어요`); }, '함께 옮기기');
+  ask(`선율도 ${KN(to)}으로 옮길까요? (${sh > 0 ? '반음 ' + sh + '개 위로' : '반음 ' + -sh + '개 아래로'}) 옮기지 않으면 조표만 바뀌어요.`, () => { transposeAll(sh, old); toast(`곡 전체를 ${KN(to)}으로 옮겼어요`); }, '함께 옮기기');
 };
 const MAX_LINES = 50;
 const fromBar = () => Math.max(0, Math.min(U.recFrom || 0, totalBars() - LB()));
 // 박자 고르기: 홑박자 · 겹박자 · 혼합박자
+// 조성 고르기: 장조 13개 + 나란한 단조 13개(같은 조표)
+function fillKeySel() {
+  const sel = $('#keySel'); if (!sel || sel.dataset.v23) return; sel.dataset.v23 = '1';
+  const lab = k => k.replace('b', '♭').replace('#', '♯');
+  sel.innerHTML = `<optgroup label="장조">${C.KEY_ORDER.map(k => `<option value="${k}">${C.KEYS[k].name} (${lab(k)})</option>`).join('')}</optgroup><optgroup label="단조(나란한조 · 같은 조표)">${C.KEY_ORDER.map(k => `<option value="${k}:m">${C.MINOR[k][0]} (${lab(C.MINOR[k][1])})</option>`).join('')}</optgroup>`;
+}
 function fillMeter() {
   const sel = $('#meterSel'); if (!sel) return;
   if (!sel.dataset.done) { sel.dataset.done = 1; sel.innerHTML = Object.entries(C.METER_KINDS).map(([k, nm]) => `<optgroup label="${nm}">${Object.keys(C.METERS).filter(m => C.METERS[m].kind === k).map(m => `<option value="${m}">${C.meterLabel(m)}</option>`).join('')}</optgroup>`).join(''); }
@@ -531,7 +540,7 @@ $('#recFrom').onchange = e => {
   U.scrollReq = U.recFrom * C.BAR; drawRoll3();
 };
 function r3() {
-  $('#tempo').value = S.tempo; $('#tempoV').textContent = tempoLabel(S.tempo); $('#keySel').value = S.key; fillMeter();
+  $('#tempo').value = S.tempo; $('#tempoV').textContent = tempoLabel(S.tempo); fillKeySel(); $('#keySel').value = S.key + (S.minor ? ':m' : ''); fillMeter();
   const mouse = S.mode === 'mouse';
   $('#mousePal').hidden = !mouse; $('#recBtn').hidden = mouse;
   $('#s3one').textContent = mouse ? '음표 길이를 고른 뒤 화면 건반을 누르면 음표가 차례로 들어갑니다.' : `예비박 ${C.METER.beats.length}번 뒤 건반으로 노래를 연주하면, 누른 음이 막대로 실시간 기록됩니다.`;
@@ -788,23 +797,23 @@ function transposeAll(sh, fromKey, sunoTo = null) {
 }
 function rangeUI() {
   const r = C.range(S.melody), box = $('#rangeBox');
-  $('#rKey').innerHTML = C.KEY_ORDER.map(k => `<option value="${k}" ${k === S.key ? 'selected' : ''}>${C.KEYS[k].name}</option>`).join('');
+  $('#rKey').innerHTML = C.KEY_ORDER.map(k => `<option value="${k}" ${k === S.key ? 'selected' : ''}>${KN(k)}</option>`).join('');
   if (!r) { box.innerHTML = '<p class="empty">선율이 생기면 가장 낮은 음과 높은 음을 보여 줘요.</p>'; return; }
   const LO = 52, HI = 84, pct = p => ((Math.max(LO, Math.min(HI, p)) - LO) / (HI - LO) * 100).toFixed(1);
   const nm = p => `${C.solName(p, S.key)}${Math.floor(p / 12) - 1}`;
   const out = r.lo < C.COMFORT.warnLo || r.hi > C.COMFORT.warnHi ? 'bad' : r.lo < C.COMFORT.lo || r.hi > C.COMFORT.hi ? 'mid' : 'ok';
   const msg = { ok: '모둠원 모두 부르기 편한 음역이에요.', mid: '조금 높거나 낮은 음이 있어요. 목을 풀고 부르거나 조를 옮겨 봐요.', bad: '부르기 힘든 음이 있어요. 아래에서 조를 옮겨 봐요.' }[out];
   const bk = C.bestKey(S.melody, S.key);
-  const sug = bk && (bk.key !== S.key || bk.shift) && out !== 'ok' ? `<button type="button" class="btn sm" id="rBest" data-k="${bk.key}" data-sh="${bk.shift}">추천: ${C.KEYS[bk.key].name}${bk.shift && bk.key === S.key ? (bk.shift > 0 ? ' 옥타브 위' : ' 옥타브 아래') : ''}로 옮기기</button>` : '';
+  const sug = bk && (bk.key !== S.key || bk.shift) && out !== 'ok' ? `<button type="button" class="btn sm" id="rBest" data-k="${bk.key}" data-sh="${bk.shift}">추천: ${KN(bk.key)}${bk.shift && bk.key === S.key ? (bk.shift > 0 ? ' 옥타브 위' : ' 옥타브 아래') : ''}로 옮기기</button>` : '';
   box.innerHTML = `<div class="rng"><div class="rng-z" style="left:${pct(C.COMFORT.lo)}%;width:${(pct(C.COMFORT.hi) - pct(C.COMFORT.lo)).toFixed(1)}%"><span>편한 음역</span></div><div class="rng-m ${out}" style="left:${pct(r.lo)}%;width:${Math.max(1.5, pct(r.hi) - pct(r.lo))}%"></div></div>
-    <p class="rng-t"><b>${nm(r.lo)} ~ ${nm(r.hi)}</b><span>${r.hi - r.lo}반음 · ${C.KEYS[S.key].name}</span><em class="${out}">${msg}</em></p>${sug}`;
+    <p class="rng-t"><b>${nm(r.lo)} ~ ${nm(r.hi)}</b><span>${r.hi - r.lo}반음 · ${KN()}</span><em class="${out}">${msg}</em></p>${sug}`;
 }
 $('#rangeCard').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'rBest') { const k = b.dataset.k, sh = +b.dataset.sh, old = S.key; S.key = k; transposeAll(sh, old); toast(`${C.KEYS[k].name}으로 옮겼어요`); return; }
+  if (b.id === 'rBest') { const k = b.dataset.k, sh = +b.dataset.sh, old = S.key; S.key = k; transposeAll(sh, old); toast(`${KN(k)}으로 옮겼어요`); return; }
   if (b.dataset.oct) { transposeAll(+b.dataset.oct * 12, S.key); toast(+b.dataset.oct > 0 ? '한 옥타브 올렸어요' : '한 옥타브 내렸어요'); }
 });
-$('#rKey').onchange = e => { const to = e.target.value, old = S.key; if (to === old) return; const sh = C.keyShift(old, to); S.key = to; if (!sh) { save(); refresh(); return; } transposeAll(sh, old); toast(`곡 전체를 ${C.KEYS[to].name}으로 옮겼어요`); };
+$('#rKey').onchange = e => { const to = e.target.value, old = S.key; if (to === old) return; const sh = C.keyShift(old, to); S.key = to; if (!sh) { save(); refresh(); return; } transposeAll(sh, old); toast(`곡 전체를 ${KN(to)}으로 옮겼어요`); };
 // 작곡 기법: 마디 반복·동형진행·역행·전위
 function barToolUI() {
   const bars = totalBars(), opt = (sel) => Array.from({ length: bars }, (_, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${i + 1}마디</option>`).join('');
@@ -1125,8 +1134,8 @@ function chordUI() {
   if (!v || !v.chords || !v.chords.length) { box.innerHTML = '<p class="empty">편곡을 만들면 마디마다 코드가 여기에 나와요.</p>'; return; }
   const key = v.key || S.key, voc = v.source === 'suno' ? (v.vocal || []) : S.melody;
   const fit = C.chordFit(voc, v.chords, key);
-  $('#chordWho').textContent = `${v.id} · ${v.name} · ${C.KEYS[key].name}`;
-  const opt = c => { const lk = c.k || key, cur = C.chordDeg(c); return C.CHORD_GROUPS.map((g, gi) => `<optgroup label="${g}">${C.CHORD_POOL.filter(d => d.g === gi).map(d => `<option value="${esc(d.name)}" ${cur && cur.name === d.name ? 'selected' : ''}>${C.chordName({ r: d.r, q: d.q, deg: d.name, ...(d.b != null ? { b: d.b } : {}) }, lk)} · ${d.name}${d.label ? ' (' + d.label + ')' : ''}</option>`).join('')}</optgroup>`).join(''); };
+  $('#chordWho').textContent = `${v.id} · ${v.name} · ${KN(key)}`;
+  const opt = c => { const lk = c.k || key, cur = C.chordDeg(c), mi = !!c.mi, sh = mi ? 9 : 0; return C.CHORD_GROUPS.map((g, gi) => `<optgroup label="${g}">${(mi ? C.CHORD_POOL_MIN : C.CHORD_POOL).filter(d => d.g === gi).map(d => `<option value="${esc(d.name)}" ${cur && cur.name === d.name ? 'selected' : ''}>${C.chordName({ r: C.pc(d.r + sh), q: d.q, deg: d.name, ...(mi ? { mi: 1 } : {}), ...(d.b != null ? { b: C.pc(d.b + sh) } : {}) }, lk)} · ${d.name}${d.label ? ' (' + d.label + ')' : ''}</option>`).join('')}</optgroup>`).join(''); };
   const list = v.chords.map((c, i) => [c, i]).filter(([c]) => c.s >= 0);
   // 마디마다 한 칸 — 그 안에 코드가 여럿이면 나란히
   const bars = new Map(); list.forEach(([c, i]) => { const b = Math.floor(c.s / C.BAR); if (!bars.has(b)) bars.set(b, []); bars.get(b).push([c, i]); });
@@ -1151,7 +1160,7 @@ $('#chordBox').addEventListener('change', e => {
   const sel = e.target.closest('select[data-ci]'); if (!sel) return;
   const v = chordVer(); if (!v) return;
   const i = +sel.dataset.ci, c = v.chords[i];
-  v.chords[i] = C.chordFromDeg(sel.value, c.s, c.d, v.key || S.key, c.k) || c;
+  v.chords[i] = C.chordFromDeg(sel.value, c.s, c.d, v.key || S.key, c.k, !!c.mi) || c;
   afterChords(v, i);
 });
 $('#chordBox').addEventListener('click', e => {
@@ -1330,7 +1339,7 @@ function buildSuno(first) {
     if (fr > .35 && fr < .65) long += ' <em class="s-tip">노래 첫 음이 박과 박 사이에 있어요 — 맞춤 설정의 첫 박 위치 <b>◀ 반 박</b>(또는 <b>반 박 ▶</b>)으로 맞춰 보세요</em>';
   }
   if (first && cfg.phase) long += ` <em class="s-tip ok">수노 MIDI의 마디가 ${cfg.phase}박 밀려 있어서, 크래시·큰북·긴 음이 모이는 자리를 1박으로 맞췄어요${cfg.early ? ' — 첫 박 앞에 나오는 음이 있어 그 앞에 한 마디를 두었어요' : ''}. 다르게 들리면 악보 편집의 <b>◀ 한 박 · 한 박 ▶</b>으로 고쳐요</em>`;
-  $('#sMsg').innerHTML = `<b>✓ ${slot} 칸에 악보로 넣었어요</b> · ${G} 단위로 박 맞춤 · ${bars}마디 · ♩=${fmtBpm(bpm)} · ${C.KEYS[key].name} · 노래 ${vocal ? vocal.length + '음' : '없음'}(${cfg.vstart + 1}마디부터) · 파트 ${parts.length}개${merged > U.suno.tracks.length ? ` · 쪼개진 트랙 ${merged}개를 스템 ${U.suno.tracks.length}개로 합침` : ''}${long}`;
+  $('#sMsg').innerHTML = `<b>✓ ${slot} 칸에 악보로 넣었어요</b> · ${G} 단위로 박 맞춤 · ${bars}마디 · ♩=${fmtBpm(bpm)} · ${KN(key)} · 노래 ${vocal ? vocal.length + '음' : '없음'}(${cfg.vstart + 1}마디부터) · 파트 ${parts.length}개${merged > U.suno.tracks.length ? ` · 쪼개진 트랙 ${merged}개를 스템 ${U.suno.tracks.length}개로 합침` : ''}${long}`;
   if (first) { toast('수노 MIDI를 박에 맞춘 악보로 바꿨어요 — 음표를 눌러 고쳐요'); setTimeout(() => $('#edCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); }
 }
 const harmOpts = () => { const st = S.arr.settings; return { pool: ['I', 'ii', 'iii', 'IV', 'V', 'vi'], range: st.range || 'all', perBar: st.perBar && st.perBar !== 'auto' ? +st.perBar : 1, lines: S.lyrics, genre: st.genre, keys: S.keys }; };
@@ -1479,7 +1488,7 @@ $('#etShift').addEventListener('click', e => {
 // 조옮김 도구: 12개 장조 + 반음 ▲▼ (곡 전체 — 내 선율·자동 편곡·수노 편곡을 함께)
 function keyCtl(box, cur) {
   if (!box) return;
-  box.innerHTML = `<span class="et-l">조옮김</span><button type="button" data-tr="-1" title="곡 전체를 반음 내리기">반음 ▼</button><select data-keysel aria-label="조성">${C.KEY_ORDER.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${C.KEYS[k].name} (${k.replace('b', '♭').replace('#', '♯')})</option>`).join('')}</select><button type="button" data-tr="1" title="곡 전체를 반음 올리기">반음 ▲</button>`;
+  box.innerHTML = `<span class="et-l">조옮김</span><button type="button" data-tr="-1" title="곡 전체를 반음 내리기">반음 ▼</button><select data-keysel aria-label="조성">${C.KEY_ORDER.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${KN(k)} (${(S.minor ? C.MINOR[k][1] : k).replace('b', '♭').replace('#', '♯')})</option>`).join('')}</select><button type="button" data-tr="1" title="곡 전체를 반음 올리기">반음 ▲</button>`;
   box.dataset.cur = cur;
 }
 function transposeSong(sh, toKey) {
@@ -1488,7 +1497,7 @@ function transposeSong(sh, toKey) {
   const ref = ev && ev.source === 'suno' && U.step === 6 ? ev.key || old : old; // 보고 있는 악보의 조를 기준으로
   S.key = toKey && ref === old ? toKey : C.shiftKey(old, sh);
   transposeAll(sh, old, ev && ev.source === 'suno' && U.step === 6 ? toKey : null);
-  toast(`곡 전체를 ${sh > 0 ? '반음 ' + sh + '개 위로' : '반음 ' + -sh + '개 아래로'} 옮겼어요 — ${C.KEYS[toKey || S.key].name}`);
+  toast(`곡 전체를 ${sh > 0 ? '반음 ' + sh + '개 위로' : '반음 ' + -sh + '개 아래로'} 옮겼어요 — ${KN(toKey || S.key)}`);
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.et-key [data-tr]'); if (!b) return;
@@ -1659,39 +1668,40 @@ const meterMapApi = {
 // ── 조표 바꾸기(v20): 곡 중간 전조·변조 — 8단계 악보 편집기의 '조표' 도구 ──
 // 음은 그대로(조표만) 또는 음도 함께 옮기기(그 마디부터 다음 조바꿈 앞까지) · 편곡 화음도 새 조로 다시
 function afterKeys(msg) {
-  S.keys = C.cleanKeyMap(S.keys || [], S.key); C.setKeyMap(S.keys);
+  S.keys = C.cleanKeyMap(S.keys || [], S.key, !!S.minor); C.setKeyMap(S.keys, !!S.minor);
   const v = chosen(); if (v && v.source === 'auto') rebuildParts(v, S.melody);
   S.arr.nv = null; save(); refresh(); return msg;
 }
 const nearSh = (a, b) => { const d = C.pc(C.KEYS[b].tonic - C.KEYS[a].tonic); return d > 6 ? d - 12 : d; };
 const keyMapApi = {
   list: () => S.keys || [],
-  set(bar, to, move) {
+  set(bar, tv, move) {
+    const [to, m] = String(tv).split(':'), mi = m === 'm';
     if (!bar) { // 곡 처음부터 = 곡의 조
-      const old = S.key; if (to === old) return '이미 그 조예요';
-      const sh = C.keyShift(old, to);
-      if (move && sh) { S.key = to; transposeAll(sh, old); return `곡 전체를 ${C.KEYS[to].name}으로 옮겼어요`; }
-      S.key = to; return afterKeys(`곡의 조표를 ${C.KEYS[to].name}으로 바꿨어요(음은 그대로)`);
+      const old = S.key; if (to === old && mi === !!S.minor) return '이미 그 조예요';
+      const sh = C.keyShift(old, to); S.minor = mi;
+      if (move && sh) { S.key = to; transposeAll(sh, old); return `곡 전체를 ${KN(to)}으로 옮겼어요`; }
+      S.key = to; return afterKeys(`곡의 조를 ${KN(to)}으로 바꿨어요(음은 그대로)`);
     }
-    const list = S.keys || [], from = C.keyAtBar(bar, S.key, list); if (from === to) return '이미 그 조예요';
+    const list = S.keys || [], from = C.keyAtBar(bar, S.key, list); if (from === to && mi === C.minorAtBar(bar, !!S.minor, list)) return '이미 그 조예요';
     if (move) {
       pushHist();
       const nx = list.find(x => x.bar > bar), a = bar * C.BAR, b = nx ? nx.bar * C.BAR : Infinity, sh = nearSh(from, to);
       S.melody = S.melody.map(n => (n.p != null && n.s >= a && n.s < b ? { ...n, p: n.p + sh } : n));
     }
-    S.keys = [...list.filter(x => x.bar !== bar), { bar, key: to }];
-    return afterKeys(`${bar + 1}마디부터 ${C.KEYS[to].name}${move ? ' — 음도 함께 옮겼어요' : ' — 조표만 바꿨어요'}`);
+    S.keys = [...list.filter(x => x.bar !== bar), { bar, key: to, ...(mi ? { minor: true } : {}) }];
+    return afterKeys(`${bar + 1}마디부터 ${KN(to, mi)}${move ? ' — 음도 함께 옮겼어요' : ' — 조표만 바꿨어요'}`);
   },
   remove(bar) { S.keys = (S.keys || []).filter(x => x.bar !== bar); return afterKeys(`${bar + 1}마디 조바꿈을 지웠어요`); },
   clear() { S.keys = []; return afterKeys('곡 중간 조바꿈을 모두 지웠어요'); },
   detect() {
-    const v = chosen(), list = C.detectModulations(S.melody, totalBars(), S.key);
+    const v = chosen(), list = C.detectModulations(S.melody, totalBars(), S.key, { minor: !!S.minor });
     S.keys = list;
-    return afterKeys(list.length ? `전조 ${list.length}곳: ${list.map(x => `${x.bar + 1}마디 → ${C.KEYS[x.key].name}`).join(' · ')}` : '곡 중간 전조는 없어요 — 한 조로 머물러요(잠깐 나온 반음은 부속·차용화음으로)');
+    return afterKeys(list.length ? `전조 ${list.length}곳: ${list.map(x => `${x.bar + 1}마디 → ${KN(x.key, !!x.minor)}`).join(' · ')}` : '곡 중간 전조는 없어요 — 한 조로 머물러요(잠깐 나온 반음은 부속·차용화음으로)');
   },
 };
 const ed8 = createEditor($('#ed8'), {
-  model: () => { const fv = fullVoices(S.melody); return { title: S.title || '우리 노래', sub: '', header: scoreHeader(fv), tempo: S.tempo, key: S.key, keys: S.keys || [], bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: true, voices: fv.voices, intro: fv.intro, sections: fv.sections, start: scoreStart(fv) }; },
+  model: () => { const fv = fullVoices(S.melody); return { title: S.title || '우리 노래', sub: '', header: scoreHeader(fv), tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: true, voices: fv.voices, intro: fv.intro, sections: fv.sections, start: scoreStart(fv) }; },
   keyMap: keyMapApi, // 조표 도구(전조·변조)
   meterMap: meterMapApi, // 박자표 도구(변박자)
   onChange: () => { save(); $('#scoreInfo').textContent = info8(); },
@@ -1765,7 +1775,7 @@ $('#karaBtn').onclick = () => {
   if (!S.melody.length) return toast('아직 선율이 없어요');
   stopPlay();
   PLUS.openKaraoke({
-    title: S.title || '우리 노래', sub: [S.group, C.KEYS[S.key].name, C.meterLabel(S.meter || '4/4'), tempoLabel(S.tempo)].filter(Boolean).join(' · '), tempo: S.tempo, bars: totalBars(),
+    title: S.title || '우리 노래', sub: [S.group, KN(), C.meterLabel(S.meter || '4/4'), tempoLabel(S.tempo)].filter(Boolean).join(' · '), tempo: S.tempo, bars: totalBars(),
     lines: PLUS.karaLines(C, S.melody, S.lyrics), SND, lineOf: C.lineOf, photo: S.photo, bar: C.BAR, beats: C.beatStarts(),
     tracks: withVoice => verTracks({ parts: finalParts().parts }, withVoice ? S.melody : null).filter(t => withVoice || t.inst !== 'voice'),
   });
@@ -1785,7 +1795,7 @@ $('#refNext').oninput = e => { S.reflect.next = e.target.value; save(); };
 $('#reportBtn').onclick = () => {
   const v = chosen(), svgHtml = scoreSvg();
   const ok = PLUS.openReport({
-    title: S.title || '우리 노래', group: S.group, photo: S.photo, roles: S.roles, roleNames: ROLE, keyName: C.KEYS[S.key].name, tempo: S.tempo, tempoText: tempoLabel(S.tempo), meter: C.meterLabel(S.meter || '4/4'), bars: totalBars(),
+    title: S.title || '우리 노래', group: S.group, photo: S.photo, roles: S.roles, roleNames: ROLE, keyName: KN(), tempo: S.tempo, tempoText: tempoLabel(S.tempo), meter: C.meterLabel(S.meter || '4/4'), bars: totalBars(),
     date: new Date().toLocaleDateString('ko-KR'), lyrics: S.lyrics, scene: S.arr.scene, why: S.arr.why, verName: v ? `${v.id} · ${v.name}` : '', prog: v ? progression(v) : '',
     syl: S.lyrics.reduce((a, l) => a + C.syllables(l.text).length, 0), notes: S.melody.length, counts: counts(), vlab: vlab(v),
     log: S.log.map(l => ({ ...l, who: l.who === 'all' ? '모둠 전체' : roleName(l.who) })), reflect: S.reflect || { items: {} }, svg: svgHtml,
@@ -1831,9 +1841,9 @@ $('#newVer').onclick = () => {
 // ── 태블릿으로 보기(QR) ──
 async function packShare() {
   const v = chosen();
-  const o = { u: S.pickup || 0, mt: S.meter && S.meter !== '4/4' ? S.meter : undefined, lb: S.lineBars || undefined, ms: S.meters && S.meters.length ? S.meters.map(x => [x.bar, x.meter, x.one ? 1 : 0]) : undefined, ks: S.keys && S.keys.length ? S.keys.map(x => [x.bar, x.key]) : undefined, t: S.title, g: S.group, k: S.key, b: S.tempo, l: S.lyrics.map(l => [l.text, l.chorus ? 1 : 0]), m: S.melody.map(n => [n.p, n.s, n.d, n.lx === 'n' ? 0 : n.lx]) };
-  if (v && v.source === 'auto') { o.a = { s: v.settings, v: v.variant }; if (v.userChords) o.a.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '']); }
-  else if (v) o.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '']);
+  const o = { u: S.pickup || 0, mt: S.meter && S.meter !== '4/4' ? S.meter : undefined, lb: S.lineBars || undefined, ms: S.meters && S.meters.length ? S.meters.map(x => [x.bar, x.meter, x.one ? 1 : 0]) : undefined, ks: S.keys && S.keys.length ? S.keys.map(x => [x.bar, x.key, x.minor ? 1 : 0]) : undefined, mi: S.minor ? 1 : undefined, t: S.title, g: S.group, k: S.key, b: S.tempo, l: S.lyrics.map(l => [l.text, l.chorus ? 1 : 0]), m: S.melody.map(n => [n.p, n.s, n.d, n.lx === 'n' ? 0 : n.lx]) };
+  if (v && v.source === 'auto') { o.a = { s: v.settings, v: v.variant }; if (v.userChords) o.a.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '', c.mi ? 1 : 0]); }
+  else if (v) o.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '', c.mi ? 1 : 0]);
   const bytes = new TextEncoder().encode(JSON.stringify(o));
   let out = bytes, z = '0';
   if (window.CompressionStream) { out = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); z = '1'; }
@@ -1866,16 +1876,16 @@ $('#shareBtn').onclick = share;
 async function viewer(hash) {
   let o;
   try { o = await unpackShare(hash); } catch (x) { toast('악보 주소를 읽지 못했어요'); return false; }
-  C.setMeter(o.mt || '4/4', o.lb || 0); C.METER.pickup = o.u || 0; C.setBarMap((o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) }))); C.setKeyMap((o.ks || []).map(([bar, key]) => ({ bar, key })));
+  C.setMeter(o.mt || '4/4', o.lb || 0); C.METER.pickup = o.u || 0; C.setBarMap((o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) }))); C.setKeyMap((o.ks || []).map(([bar, key, mi]) => ({ bar, key, ...(mi ? { minor: true } : {}) })), !!o.mi);
   const lyrics = o.l.map(([text, ch]) => ({ text, chorus: !!ch }));
   const melody = o.m.map(([p, s, d, lx]) => ({ id: C.uid(), p, s, d, lx: lx || 'n' }));
   const bars = Math.max(2, lyrics.length * C.METER.lineBars, Math.ceil(Math.max(0, ...melody.map(n => n.s + n.d)) / C.BAR));
   let parts = [], chords = null, ly = { intro: 0, sections: null };
-  if (o.a) { const fx = o.a.c ? o.a.c.map(([s, d, r, q, b, deg, k]) => ({ s, d, r, q, ...(b != null ? { b } : {}), deg, k })) : null; const r = C.arrange(melody, lyrics, o.k, o.a.s, o.a.v, fx); parts = r.parts; chords = r.chords; ly = r; }
-  else if (o.c) chords = o.c.map(([s, d, r, q, b, deg, k]) => C.makeChord(r, q, s, d, o.k, { b, deg, k }));
+  if (o.a) { const fx = o.a.c ? o.a.c.map(([s, d, r, q, b, deg, k, mi]) => ({ s, d, r, q, ...(b != null ? { b } : {}), deg, k, ...(mi ? { mi: 1 } : {}) })) : null; const r = C.arrange(melody, lyrics, o.k, o.a.s, o.a.v, fx); parts = r.parts; chords = r.chords; ly = r; }
+  else if (o.c) chords = o.c.map(([s, d, r, q, b, deg, k, mi]) => C.makeChord(r, q, s, d, o.k, { b, deg, k, mi }));
   document.body.classList.add('viewer');
   const sec = document.createElement('section'); sec.className = 'step view'; sec.id = 'viewer';
-  sec.innerHTML = `<div class="step-head"><p class="kicker">태블릿으로 보기 · 받은 악보</p><h1>${esc(o.t || '우리 노래')}</h1><p class="one">${esc(o.g || '')} · ${C.meterLabel(o.mt || '4/4')} · ${tempoLabel(o.b)} · ${C.KEYS[o.k].name}</p></div>
+  sec.innerHTML = `<div class="step-head"><p class="kicker">태블릿으로 보기 · 받은 악보</p><h1>${esc(o.t || '우리 노래')}</h1><p class="one">${esc(o.g || '')} · ${C.meterLabel(o.mt || '4/4')} · ${tempoLabel(o.b)} · ${C.keyName(o.k, !!o.mi)}</p></div>
     <div class="card"><div class="row"><button class="btn" type="button" id="vPlay">▶ 반주와 함께 듣기</button><button class="btn ghost" type="button" id="vSing">▶ 노래만 듣기</button><button class="btn ghost" type="button" id="vTake">이 기기에서 이어서 고치기</button></div>
     <ol class="vlyr">${lyrics.map(l => `<li class="${l.chorus ? 'chorus' : ''}">${esc(l.text)}</li>`).join('')}</ol>
     <div class="score full" id="vScore"></div></div>`;
@@ -1888,7 +1898,7 @@ async function viewer(hash) {
   $('#vPlay').onclick = e => { S.tempo = o.b; playWith(e.currentTarget, tracks); };
   $('#vSing').onclick = e => { S.tempo = o.b; playWith(e.currentTarget, [tracks[0]]); };
   $('#vTake').onclick = () => ask('받은 악보를 이 기기의 작업 곡으로 가져올까요? 이 기기에 있던 곡은 작업 기록에 남겨 둡니다.', () => {
-    autoSnap('받은 악보 가져오기 전'); S = blank(); Object.assign(S, { title: o.t, group: o.g, key: o.k, tempo: o.b, pickup: o.u || 0, lyrics, melody, made: true, keys: (o.ks || []).map(([bar, key]) => ({ bar, key })), meters: (o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) })), ...(o.mt ? { meter: o.mt } : {}), ...(o.lb ? { lineBars: o.lb } : {}) });
+    autoSnap('받은 악보 가져오기 전'); S = blank(); Object.assign(S, { title: o.t, group: o.g, key: o.k, tempo: o.b, pickup: o.u || 0, lyrics, melody, made: true, keys: (o.ks || []).map(([bar, key, mi]) => ({ bar, key, ...(mi ? { minor: true } : {}) })), minor: !!o.mi, meters: (o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) })), ...(o.mt ? { meter: o.mt } : {}), ...(o.lb ? { lineBars: o.lb } : {}) });
     if (o.a) S.arr.settings = { ...S.arr.settings, ...o.a.s };
     save(); history.replaceState(null, '', location.pathname); location.reload();
   }, '가져오기');
@@ -2013,7 +2023,7 @@ async function mvRecord(btn) {
   const tr = base.map(t => ({ ...t, notes: t.notes.map(n => ({ ...n, s: n.s + LEAD - st })) }));
   tr.push({ inst: 'click', notes: [0, 4, 8, 12].map(s => ({ p: s ? 84 : 96, s, d: 1 })), vol: .9 });
   const total = LEAD - st + units(), u = 60 / S.tempo / 4;
-  const lines = PLUS.karaLines(C, S.melody, S.lyrics), ttl = S.title || '우리 노래', sub = [S.group, C.KEYS[S.key].name, C.meterLabel(S.meter || '4/4'), tempoLabel(S.tempo)].filter(Boolean).join(' · ');
+  const lines = PLUS.karaLines(C, S.melody, S.lyrics), ttl = S.title || '우리 노래', sub = [S.group, KN(), C.meterLabel(S.meter || '4/4'), tempoLabel(S.tempo)].filter(Boolean).join(' · ');
   const draw = (g, W, H) => {
     const raw = SND.position(); const pos = raw == null ? -Infinity : raw - LEAD + st;
     const gr = g.createLinearGradient(0, H * .55, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.78)'); g.fillStyle = gr; g.fillRect(0, H * .55, W, H * .45);
@@ -2272,18 +2282,18 @@ function a2sBuild() {
   if (song && song.grid) r.cut = song.cut;
   if (!song) { $('#a2sOut').hidden = false; $('#a2sSum').innerHTML = '<em>노래 선율을 찾지 못했어요</em> — 노래(Vocals) 스템을 넣거나 다른 음원으로 해 봐요'; $('#a2sScore').innerHTML = ''; return; }
   const key = detectKey(song.melody), bpm = Math.round(!r.fixed && r.q && r.gridBpm ? r.gridBpm : r.bpm);
-  A2.key = key;
+  A2.key = key; A2.minor = C.detectMinor(song.melody, key); // 장조 / 나란한 단조
   const lyrN = A2S.parseLyrics($('#a2sLyr').value).length, used = song.lines.filter(l => l.text).length;
   const sm = song.meter || '4/4', slb = song.lineBars || 2;
   C.setMeter(sm, slb); C.setBarMap([]); const P = C.PICKUPS[song.pickup]; syncMeter(); // 미리보기는 찾은 박자로, 지금 곡의 박자는 그대로
   $('#a2sBpm').value = bpm;
-  $('#a2sSum').innerHTML = `<b>${C.tempoText(bpm, sm)}</b> · <b>${C.KEYS[key].name}</b> · <b>${C.meterLabel(sm)}</b> · 노래는 원곡 <b>${Math.round(song.firstBar) + 1}마디</b>부터 · ${song.lines.length * slb}마디 · 음 ${song.melody.length}개${song.pickup ? ` · 못갖춘마디(${P || song.pickup + '칸'})` : ''} · 분석: ${r.how}<br>` +
+  $('#a2sSum').innerHTML = `<b>${C.tempoText(bpm, sm)}</b> · <b>${C.keyName(key, A2.minor)}</b> · <b>${C.meterLabel(sm)}</b> · 노래는 원곡 <b>${Math.round(song.firstBar) + 1}마디</b>부터 · ${song.lines.length * slb}마디 · 음 ${song.melody.length}개${song.pickup ? ` · 못갖춘마디(${P || song.pickup + '칸'})` : ''} · 분석: ${r.how}<br>` +
     (lyrN ? `가사 ${lyrN}줄을 음표에 붙였어요 → 플랫폼 줄(${slb}마디)로 ${used}줄` : '<em>가사가 없어 음표만 만들었어요 — 위 칸에 가사를 붙여 넣고 다시 만들면 글자가 붙어요</em>') +
     (r.tc.length > 1 ? ` · 빠르기 후보 ${r.tc.join(', ')}` : '') + (r.autoMul && r.autoMul !== 1 && r.mul === r.autoMul ? ` · 가사 한 줄 길이에 맞게 ${r.midi ? 'MIDI ' : ''}빠르기를 ${r.autoMul < 1 ? '÷2' : '×2'}로 읽었어요` : '') + (r.cut ? ` · 간주에서 박 ${r.cut}개를 덜어 뒷 구간도 줄 첫 박에 맞췄어요` : '') + (r.midi && !A2.src ? ' · <em>원곡 MP3가 없어 악보 소리만 들을 수 있어요</em>' : '') + a2sCheck(song) + '<br><small>원곡과 함께 들어 보고 박이 어긋나면 빠르기(÷2·×2)와 첫 박을 고쳐요. 틀린 음은 새 곡으로 연 뒤 4·5단계에서 고쳐요.</small>';
   const old = C.METER.pickup; C.setMeter(sm, slb); C.setBarMap([]); C.METER.pickup = song.pickup;
   try {
     const mel = song.melody.map(n => ({ ...n, id: C.uid() }));
-    SC.renderAbc($('#a2sScore'), SC.buildAbc({ tempo: bpm, key, keys: [], bars: Math.max(2, song.lines.length * slb), perLine: slb === 3 ? 3 : 4, showTitle: false, pickup: song.pickup, voices: [SC.melodyVoice(mel, song.lines, null)] }));
+    SC.renderAbc($('#a2sScore'), SC.buildAbc({ tempo: bpm, key, keys: [], minor: !!A2.minor, bars: Math.max(2, song.lines.length * slb), perLine: slb === 3 ? 3 : 4, showTitle: false, pickup: song.pickup, voices: [SC.melodyVoice(mel, song.lines, null)] }));
   } finally { syncMeter(); C.METER.pickup = old; }
   $('#a2sOut').hidden = false;
 }
@@ -2331,7 +2341,7 @@ $('#a2sUse').onclick = () => {
     S.title = ((A2.tag && A2.tag.title) || (A2.midi ? A2.midi.file.name.replace(/\s*\([^()]*\)\s*\.midi?$/i, '') : srcF.name).replace(/\.[^.]+$/, ''))
       .replace(/\s*\((?:lead |backing |main )?(?:vocals?|voice|보컬|노래)\)\s*$/i, '').replace(/^\d+[ _]+/, '').slice(0, 40) || '새 노래'; // 스템 이름표 '(Vocals)'는 뺀다
     S.tempo = Math.max(40, Math.min(200, Math.round(+$('#a2sBpm').value || A2.res.bpm)));
-    S.key = A2.key; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = $('#a2sGrid').value === 'auto' ? (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2) : +$('#a2sGrid').value;
+    S.key = A2.key; S.minor = !!A2.minor; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = $('#a2sGrid').value === 'auto' ? (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2) : +$('#a2sGrid').value;
     S.lyrics = song.lines.map(l => ({ text: l.text, chorus: !!l.chorus }));
     S.melody = song.melody.map(n => ({ id: C.uid(), p: n.p, s: n.s, d: n.d, lx: n.lx }));
     const tu = 60 / S.tempo / 4;
@@ -2362,7 +2372,7 @@ $('#mxlFile').onchange = async e => {
     if (!sameSong) { const old = S; S = blank(); S.group = old.group; S.roles = old.roles; S.mode = old.mode; }
     S.title = sc.title || S.title || f.name.replace(/\.[^.]+$/, '');
     if (sc.tempo) S.tempo = Math.max(40, Math.min(200, sc.tempo));
-    S.key = sc.key; S.meter = mk; delete S.lineBars; C.setMeter(mk); S.pickup = song.pickup; C.METER.pickup = S.pickup;
+    S.key = sc.key; S.minor = sc.minor != null ? sc.minor : C.detectMinor(song.melody, sc.key); S.keys = []; S.meter = mk; delete S.lineBars; C.setMeter(mk); S.pickup = song.pickup; C.METER.pickup = S.pickup;
     const ch = (S.lyrics || []).map(l => l.chorus);
     S.lyrics = song.lines.map((l, i) => ({ text: l.text, chorus: sameSong ? !!ch[i] : false }));
     S.melody = song.melody.map(n => ({ id: C.uid(), ...n }));

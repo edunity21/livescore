@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=22';
-import * as SC from './score.js?v=22';
-import * as SND from './sound.js?v=22';
+import * as C from './core.js?v=23';
+import * as SC from './score.js?v=23';
+import * as SND from './sound.js?v=23';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -56,7 +56,7 @@ export function createEditor(host, opts) {
     if (!m || !m.voices.length) { scoreEl.innerHTML = '<p class="empty">아직 악보가 없어요.</p>'; return; }
     const scroll = E.view === 'scroll';
     const hasTr = m.voices.some(v => v.trans);
-    const { abc, marks } = SC.buildAbcMap({ title: m.title, sub: m.sub, tempo: m.tempo, key: m.key, bars: m.bars, perLine: scroll ? m.bars + (m.intro || 1) : (m.perLine || 4), voices: m.voices, showTitle: !!m.showTitle && !scroll, intro: m.intro || 0, sections: m.sections, header: m.header, ...(m.pickup != null ? { pickup: m.pickup } : {}), ...(m.keys ? { keys: m.keys } : {}), transposed: hasTr && !E.concert });
+    const { abc, marks } = SC.buildAbcMap({ title: m.title, sub: m.sub, tempo: m.tempo, key: m.key, bars: m.bars, perLine: scroll ? m.bars + (m.intro || 1) : (m.perLine || 4), voices: m.voices, showTitle: !!m.showTitle && !scroll, intro: m.intro || 0, sections: m.sections, header: m.header, ...(m.pickup != null ? { pickup: m.pickup } : {}), ...(m.keys ? { keys: m.keys } : {}), ...(m.minor != null ? { minor: !!m.minor } : {}), transposed: hasTr && !E.concert });
     E.marks = marks;
     const cur = cursor(); if (cur) cur.remove();
     scoreEl.classList.toggle('scrollview', scroll);
@@ -693,17 +693,18 @@ export function createEditor(host, opts) {
     const old = host.querySelector('.ed-pop'); if (old) { old.remove(); return; }
     const K = opts.keyMap; if (!K) return;
     const sel = E.sel, bar = sel ? Math.max(0, C.barOf(sel.ref ? sel.ref.s : sel.s)) : 0;
-    const base = E.model.key, list = K.list(), here = C.keyAtBar(bar, base, list), at = list.find(x => x.bar === bar);
-    const opt = k => `<option value="${k}" ${k === here ? 'selected' : ''}>${C.KEYS[k].name} (${k.replace('b', '♭').replace('#', '♯')})</option>`;
+    const base = E.model.key, list = K.list(), here = C.keyAtBar(bar, base, list), hm = C.minorAtBar(bar, !!E.model.minor, list), at = list.find(x => x.bar === bar);
+    const lab = k => k.replace('b', '♭').replace('#', '♯');
+    const opt = (k, mi) => `<option value="${k}${mi ? ':m' : ''}" ${k === here && mi === hm ? 'selected' : ''}>${C.keyName(k, mi)} (${lab(mi ? C.MINOR[k][1] : k)})</option>`;
     const pop = document.createElement('div'); pop.className = 'ed-pop ed-kspop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '조표 바꾸기');
     pop.innerHTML = `<div class="ep-h"><b>조표 바꾸기</b><button type="button" class="ep-x" aria-label="닫기">×</button></div>
-      <p class="ks-at">${bar ? `<b>${bar + 1}마디</b>부터` : '<b>곡 처음</b>부터'} · 지금 ${C.KEYS[here].name}${sel ? '' : ' <small>(음표를 고르면 그 마디부터)</small>'}</p>
-      <label class="ks-row"><span>새 조</span><select class="ks-key">${C.KEY_ORDER.filter(k => C.KEYS[k]).map(opt).join('')}</select></label>
+      <p class="ks-at">${bar ? `<b>${bar + 1}마디</b>부터` : '<b>곡 처음</b>부터'} · 지금 ${C.keyName(here, hm)}${sel ? '' : ' <small>(음표를 고르면 그 마디부터)</small>'}</p>
+      <label class="ks-row"><span>새 조</span><select class="ks-key"><optgroup label="장조">${C.KEY_ORDER.map(k => opt(k, false)).join('')}</optgroup><optgroup label="단조(나란한조)">${C.KEY_ORDER.map(k => opt(k, true)).join('')}</optgroup></select></label>
       <div class="ks-mode"><label><input type="radio" name="ksm" value="hold" checked><span><b>음은 그대로</b><small>조표만 바꾸고 임시표를 정리(전조한 선율을 이미 쳤을 때)</small></span></label>
       <label><input type="radio" name="ksm" value="move"><span><b>음도 함께 옮기기</b><small>이 마디부터 끝(또는 다음 조바꿈)까지 선율·반주를 새 조로 조옮김</small></span></label></div>
       <div class="ks-go"><button type="button" class="btn sm" data-ks="set">${bar ? `${bar + 1}마디부터 바꾸기` : '곡 전체 조 바꾸기'}</button>${at ? '<button type="button" class="btn sm ghost" data-ks="del">이 조바꿈 지우기</button>' : ''}</div>
       <div class="ks-auto"><button type="button" data-ks="auto" title="가사 한 줄마다 음 높이 분포를 견줘 오래 머무는 조를 찾아요">전조 자동 찾기</button>${list.length ? '<button type="button" data-ks="clear">조바꿈 모두 지우기</button>' : ''}</div>
-      ${list.length ? `<ul class="ks-list">${list.map(x => `<li><b>${x.bar + 1}마디</b> → ${C.KEYS[x.key].name}</li>`).join('')}</ul>` : '<p class="ks-none">아직 곡 중간 조바꿈이 없어요.</p>'}`;
+      ${list.length ? `<ul class="ks-list">${list.map(x => `<li><b>${x.bar + 1}마디</b> → ${C.keyName(x.key, !!x.minor)}</li>`).join('')}</ul>` : '<p class="ks-none">아직 곡 중간 조바꿈이 없어요.</p>'}`;
     host.appendChild(pop);
     const hr = host.getBoundingClientRect(), br = btn.getBoundingClientRect();
     pop.style.top = (br.bottom - hr.top + 8) + 'px'; pop.style.right = Math.max(8, hr.right - br.right) + 'px';
@@ -773,9 +774,9 @@ export function createEditor(host, opts) {
       if (pg.part && !voices.some(v => v.chords) && m.voices[0] && m.voices[0].chords && !voices[0].drum && !voices[0].trans) voices[0] = { ...voices[0], chords: m.voices[0].chords }; // 리듬 파트도 코드 기호를
       if (pg.part) voices = voices.map(v => ({ ...v, name: v.group ? v.name : '', sub: v.group ? v.sub : '' }));
       const fullTr = !pg.part && !E.concert && voices.some(v => v.trans);
-      const build = () => SC.buildAbcMap({ title, sub: m.sub, header: null, tempo: m.tempo, key, bars: m.bars, perLine: m.perLine || 4, voices, showTitle: false, intro: m.intro || 0, sections: m.sections, multirest: !!pg.part, keys, transposed: fullTr, ...(m.pickup != null ? { pickup: m.pickup } : {}) }).abc;
+      const build = () => SC.buildAbcMap({ title, sub: m.sub, header: null, tempo: m.tempo, key, bars: m.bars, perLine: m.perLine || 4, voices, showTitle: false, intro: m.intro || 0, sections: m.sections, multirest: !!pg.part, keys, transposed: fullTr, ...(m.minor != null ? { minor: !!m.minor } : {}), ...(m.pickup != null ? { pickup: m.pickup } : {}) }).abc;
       const credit = header.credit || m.sub || '', style = header.style ? `${header.style} ` : '';
-      sec.innerHTML = `<header class="lsp-h"><div class="lsp-part"><b>${escH(pg.label)}</b>${trNote ? `<small>${escH(trNote)}</small>` : pg.part ? '' : `<small>${fullTr ? '이조 총보(기보음)' : '실음(C) 총보'}</small>`}</div><div class="lsp-meta">${escH(C.KEYS[m.key].name)} · ${m.bars}마디</div></header>
+      sec.innerHTML = `<header class="lsp-h"><div class="lsp-part"><b>${escH(pg.label)}</b>${trNote ? `<small>${escH(trNote)}</small>` : pg.part ? '' : `<small>${fullTr ? '이조 총보(기보음)' : '실음(C) 총보'}</small>`}</div><div class="lsp-meta">${escH(C.keyName(m.key, !!m.minor))} · ${m.bars}마디</div></header>
         <div class="lsp-title"><h1>${escH(title)}</h1>${!pg.part && header.subtitle ? `<p class="lsp-sub">${escH(header.subtitle)}</p>` : ''}<div class="lsp-cr"><span>${escH(style)}♩ = ${m.tempo}</span><span>${escH(credit)}</span></div>${!pg.part && header.info ? `<p class="lsp-info">${escH(header.info)}</p>` : ''}</div>
         <div class="lsp-score"></div><footer class="lsp-f">LIVE SCORE · 실시간 악보${pg.part ? ` · ${escH(pg.label)}` : ''}</footer>`;
       box.appendChild(sec);

@@ -18,6 +18,11 @@ export const KEYS = {
   Db: { name: '내림라장조', tonic: 1, fifths: -5, flat: true },
   Gb: { name: '내림사장조', tonic: 6, fifths: -6, flat: true, fix: { 11: ['C', -1] } }, // 버금딸림음은 도♭
 };
+// 나란한 단조(같은 조표, 으뜸음은 장조의 6음) — 이름 · abc 조 이름
+export const MINOR = { C: ['가단조', 'Am'], G: ['마단조', 'Em'], D: ['나단조', 'Bm'], A: ['올림바단조', 'F#m'], E: ['올림다단조', 'C#m'], B: ['올림사단조', 'G#m'], 'F#': ['올림라단조', 'D#m'], Gb: ['내림마단조', 'Ebm'], Db: ['내림나단조', 'Bbm'], Ab: ['바단조', 'Fm'], Eb: ['다단조', 'Cm'], Bb: ['사단조', 'Gm'], F: ['라단조', 'Dm'] };
+export const keyName = (k, minor = false) => (minor ? (MINOR[k] || MINOR.C)[0] : (KEYS[k] || KEYS.C).name);
+export const keyAbc = (k, minor = false) => (minor ? (MINOR[k] || MINOR.C)[1] : k);
+export const keyTonic = (k, minor = false) => pc((KEYS[k] || KEYS.C).tonic + (minor ? 9 : 0));
 // 5도권 순서(올림표 → 내림표) — 12개 장조 모두
 export const KEY_ORDER = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 const KEY_OF_PC = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -404,17 +409,18 @@ export function placeSyllable(melody, lines, li, j, targetId) {
 }
 
 // ── 조 지도(v20): 곡 중간 전조·변조 — [{ bar, key }] bar(0부터)부터 그 조 ──
-export const KEYMAP = { list: [] };
-export function setKeyMap(list) { KEYMAP.list = (list || []).filter(x => x && KEYS[x.key] && x.bar > 0).map(x => ({ bar: Math.round(x.bar), key: x.key })).sort((a, b) => a.bar - b.bar).filter((x, i, a) => !i || a[i - 1].bar !== x.bar); return KEYMAP.list; }
+export const KEYMAP = { list: [], minor: false }; // minor: 곡 처음 조가 단조(나란한 단조)인지
+export function setKeyMap(list, minor = KEYMAP.minor) { KEYMAP.minor = !!minor; KEYMAP.list = (list || []).filter(x => x && KEYS[x.key] && x.bar > 0).map(x => ({ bar: Math.round(x.bar), key: x.key, ...(x.minor ? { minor: true } : {}) })).sort((a, b) => a.bar - b.bar).filter((x, i, a) => !i || a[i - 1].bar !== x.bar); return KEYMAP.list; }
+export function minorAtBar(b, baseMinor = KEYMAP.minor, list = KEYMAP.list) { let m = !!baseMinor; for (const x of list) if (x.bar <= b) m = !!x.minor; return m; }
 export function keyAtBar(b, base, list = KEYMAP.list) { let k = base; for (const x of list) if (x.bar <= b) k = x.key; return k; }
 export const keyAtS = (s, base, list = KEYMAP.list) => keyAtBar(barOf(s), base, list);
 // 같은 조를 이어 붙이고(앞과 같으면 지움) 정리한 조 지도
-export function cleanKeyMap(list, base) { const out = []; let cur = base; (list || []).slice().sort((a, b) => a.bar - b.bar).forEach(x => { if (x.bar > 0 && KEYS[x.key] && x.key !== cur) { out.push({ bar: x.bar, key: x.key }); cur = x.key; } }); return out; }
+export function cleanKeyMap(list, base, baseMinor = false) { const out = []; let cur = base + (baseMinor ? 'm' : ''); (list || []).slice().sort((a, b) => a.bar - b.bar).forEach(x => { const id = x.key + (x.minor ? 'm' : ''); if (x.bar > 0 && KEYS[x.key] && id !== cur) { out.push({ bar: x.bar, key: x.key, ...(x.minor ? { minor: true } : {}) }); cur = id; } }); return out; }
 // 전조 찾기: 가사 한 줄(또는 두 마디)마다 음 높이 분포를 장조·나란한 단조 틀(크럼한슬)에 견주고,
 // 비터비로 '오래 머무는 조'만 고른다(가까운 조로 옮길수록 쉽게, 바뀐 뒤 한 줄 넘게 머물러야)
 const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], KK_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 const corr = (h, prof, rot) => { const n = 12, mh = h.reduce((a, v) => a + v, 0) / n, mp = prof.reduce((a, v) => a + v, 0) / n; let num = 0, dh = 0, dp = 0; for (let i = 0; i < n; i++) { const a = h[(i + rot) % 12] - mh, b = prof[i] - mp; num += a * b; dh += a * a; dp += b * b; } return dh && dp ? num / Math.sqrt(dh * dp) : 0; };
-export function detectModulations(melody, bars, key, { win = 0, chords = null } = {}) {
+export function detectModulations(melody, bars, key, { win = 0, chords = null, minor = KEYMAP.minor } = {}) {
   const W = win || Math.max(BAR * 2, LINE), nW = Math.ceil(bars * BAR / W);
   if (nW < 3) return [];
   const ids = KEY_ORDER.filter(k => KEYS[k]);
@@ -434,14 +440,27 @@ export function detectModulations(melody, bars, key, { win = 0, chords = null } 
   best.sort((a, b) => b.s - a.s);
   const path = best[0].path;
   // 한 줄만 잠깐 다른 조는 빼고(부속화음으로 충분) · 마디 자리로
+  // 장조인지 나란한 단조인지: 그 구간 창들의 장·단조 틀 상관을 모아 본다
+  const isMinor = (k, a, b) => { let cm = 0, cn = 0; const t = KEYS[k].tonic; for (let w = a; w < b; w++) if (mass[w] >= 4) { cm += corr(H[w], KK_MAJ, t); cn += corr(H[w], KK_MIN, pc(t + 9)); } return cn > cm + .05; };
   const out = []; let cur = key;
   for (let w = 0; w < nW; w++) {
     const k = path[w]; if (k === cur) continue;
     let len = 0; while (w + len < nW && path[w + len] === k) len++;
     if (len < 2 && w + len < nW) continue;
-    out.push({ bar: Math.floor(w * W / BAR), key: k }); cur = k;
+    out.push({ bar: barOf(w * W), key: k, ...(isMinor(k, w, w + len) ? { minor: true } : {}) }); cur = k;
   }
-  return cleanKeyMap(out, key);
+  return cleanKeyMap(out, key, minor);
+}
+// 곡이 장조인지 나란한 단조인지: 음 분포(크럼한슬 장·단조 틀) + 끝음·첫 센박 음이 어느 으뜸음인지
+export function detectMinor(melody, key) {
+  const ns = melody.filter(n => n.p != null).sort((a, b) => a.s - b.s); if (ns.length < 6) return false;
+  const h = new Array(12).fill(0); ns.forEach(n => { h[pc(n.p)] += Math.min(n.d, 8) * (n.s % BAR === 0 ? 1.4 : 1); });
+  const t = (KEYS[key] || KEYS.C).tonic, cm = corr(h, KK_MAJ, t), cn = corr(h, KK_MIN, pc(t + 9));
+  const last = pc(ns[ns.length - 1].p), lastLong = ns.slice(-3).reduce((a, n) => (n.d > a.d ? n : a), ns[ns.length - 1]);
+  let v = cn - cm;
+  if (last === pc(t + 9) || pc(lastLong.p) === pc(t + 9)) v += .12; else if (last === t || pc(lastLong.p) === t) v -= .12;
+  if (h[pc(t + 8)] > 0) v += .05; // 화성단음계 이끎음(가단조의 솔♯)
+  return v > .06;
 }
 
 // ── 화성(v19) · 응용화성학 ──
@@ -484,6 +503,24 @@ const DEG = [
   P('N6', 1, '', 1, 3, 'S', { b: 5, n6: 1, label: '나폴리 6화음' }), P('It+6', 8, 'it6', 5, 3, 'S', { a6: 1, label: '이탈리아 증6' }), P('Fr+6', 8, 'fr6', 5, 3, 'S', { a6: 1, label: '프랑스 증6' }), P('Ger+6', 8, 'ger6', 5, 3, 'S', { a6: 1, label: '독일 증6' }),
   P('V+', 7, 'aug', 4, 3, 'D', { label: '증3화음(딸림)' }), P('I+', 0, 'aug', 0, 3, 'A', { to: 5, label: '증3화음(으뜸 → IV)' }),
 ];
+// 단조(v23): 뿌리 r은 단조 으뜸음에서 · 자연단음계 + 화성단음계(V·vii°7) — 가단조: i Am · ii° B° · III C · iv Dm · V E · VI F · VII G · vii°7 G♯°7
+const M = (name, r, q, st, g, fn, x = {}) => ({ name, r, q, st, g, fn, mi: 1, ...x });
+const DEG_MIN = [
+  M('i', 0, 'm', 0, 0, 'T'), M('ii°', 2, 'dim', 1, 0, 'S', { b: 5, label: '첫자리바꿈' }), M('III', 3, '', 2, 0, 'T'), M('iv', 5, 'm', 3, 0, 'S'), M('v', 7, 'm', 4, 0, 'S', { label: '자연단음계' }),
+  M('V', 7, '', 4, 0, 'D', { label: '화성단음계' }), M('VI', 8, '', 5, 0, 'S'), M('VII', 10, '', 6, 0, 'A', { to: 3, label: '자연단음계 · III의 딸림' }), M('vii°', 11, 'dim', 6, 0, 'D', { b: 2, label: '화성단음계 이끎화음' }),
+  M('i7', 0, 'm7', 0, 0, 'T', { c7: 1 }), M('iiø7', 2, 'm7b5', 1, 0, 'S', { c7: 1, label: '반감7화음' }), M('IIImaj7', 3, 'maj7', 2, 0, 'T', { c7: 1 }), M('iv7', 5, 'm7', 3, 0, 'S', { c7: 1 }),
+  M('V7', 7, '7', 4, 0, 'D', { c7: 1, label: '화성단음계' }), M('VImaj7', 8, 'maj7', 5, 0, 'S', { c7: 1 }), M('VII7', 10, '7', 6, 0, 'A', { to: 3, c7: 1, label: 'III의 딸림7' }), M('vii°7', 11, 'dim7', 6, 0, 'D', { c7: 1, label: '감7화음(화성단음계)' }),
+  // 1차 관계조 · 부속화음
+  M('V/iv', 0, '', 0, 1, 'A', { to: 5, label: '부속 딸림 · 버금딸림조' }), M('V7/iv', 0, '7', 0, 1, 'A', { to: 5, c7: 1, label: '부속 딸림7' }), M('vii°7/iv', 4, 'dim7', 2, 1, 'A', { to: 5, c7: 1, label: '부속 이끎7' }),
+  M('V/V', 2, '', 1, 1, 'A', { to: 7, label: '부속 딸림 · 딸림조' }), M('V7/V', 2, '7', 1, 1, 'A', { to: 7, c7: 1, label: '부속 딸림7' }), M('vii°7/V', 6, 'dim7', 3, 1, 'A', { to: 7, c7: 1, label: '부속 이끎7' }),
+  M('V7/VI', 3, '7', 2, 1, 'A', { to: 8, c7: 1, label: '부속 딸림7 · VI조' }),
+  // 같은으뜸음조(장조)에서 빌려온 화음 · 2차 관계조
+  M('I', 0, '', 0, 2, 'T', { label: '피카르디 3도(같은으뜸음 장조)' }), M('IV', 5, '', 3, 2, 'S', { label: '도리아 IV(같은으뜸음조)' }), M('ii', 2, 'm', 1, 2, 'S', { label: '같은으뜸음 장조 ii' }),
+  // 변성화음
+  M('N6', 1, '', 1, 3, 'S', { b: 5, n6: 1, label: '나폴리 6화음' }), M('It+6', 8, 'it6', 5, 3, 'S', { a6: 1, label: '이탈리아 증6' }), M('Fr+6', 8, 'fr6', 5, 3, 'S', { a6: 1, label: '프랑스 증6' }), M('Ger+6', 8, 'ger6', 5, 3, 'S', { a6: 1, label: '독일 증6' }),
+  M('III+', 3, 'aug', 2, 3, 'D', { label: '증3화음(화성단음계)' }),
+];
+export const CHORD_POOL_MIN = DEG_MIN;
 export const CHORD_GROUPS = ['기본 화음(3·7화음)', '1차 관계조 · 부속화음', '2차 관계조 · 빌려온 화음', '변성화음(나폴리·증6·증3)'];
 export const CHORD_RANGE = { basic: '기본 화음', near: '1차 관계조·부속화음까지', far: '2차 관계조·빌려온 화음까지', all: '변성화음까지(반음계 화성 모두)' };
 export const CHORD_PER = { 1: '마디마다 1개', 2: '마디마다 2개', 4: '박마다(최대 4개)' };
@@ -494,16 +531,16 @@ export function chordTones(ch, tonic) { // 피치클래스: 뿌리 · 3음 · 5�
 }
 export const bassOf = (ch, tonic) => pc(tonic + (ch.b != null ? ch.b : ch.r));
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], NAT = [0, 2, 4, 5, 7, 9, 11];
-export const chordDeg = ch => (ch.deg && DEG.find(x => x.name === ch.deg)) || DEG.find(x => x.r === ch.r && x.q === ch.q) || null;
+export const chordDeg = ch => { const P = ch.mi ? DEG_MIN : DEG; return (ch.deg && P.find(x => x.name === ch.deg)) || P.find(x => x.r === ch.r && x.q === ch.q) || null; };
 const spellPc = (p, li) => { const alt = ((p - NAT[li]) % 12 + 18) % 12 - 6; return Math.abs(alt) <= 2 ? LETTERS[li] + (alt > 0 ? '♯'.repeat(alt) : '♭'.repeat(-alt)) : null; };
 // 코드 이름(철자는 음 이름 자리대로 — 다장조 ♭VII = B♭, 나폴리 = D♭/F, 독일 증6 = A♭7)
 export function chordName(ch, key) {
   const kid = KEYS[key] ? key : 'C', k = KEYS[kid], local = ch.k && KEYS[ch.k] ? ch.k : kid, lk = KEYS[local];
-  const rr = pc(k.tonic + ch.r - lk.tonic); // 그 자리 조에서의 뿌리
+  const mi = !!ch.mi, P0 = mi ? DEG_MIN : DEG, rr = pc(k.tonic + ch.r - lk.tonic - (mi ? 9 : 0)); // 그 자리 조(단조면 그 으뜸음)에서의 뿌리
   const Q = QUAL[ch.q] || QUAL[''], root = pc(k.tonic + ch.r);
-  const dg = DEG.find(x => x.r === rr && x.q === ch.q && (!ch.deg || x.name === ch.deg)) || DEG.find(x => x.r === rr && x.q === ch.q);
+  const dg = P0.find(x => x.r === rr && x.q === ch.q && (!ch.deg || x.name === ch.deg)) || P0.find(x => x.r === rr && x.q === ch.q);
   let li = null, nm = null;
-  if (dg) { li = (LETTERS.indexOf(local[0]) + dg.st) % 7; nm = spellPc(root, li); }
+  if (dg) { li = (LETTERS.indexOf(local[0]) + (mi ? 5 : 0) + dg.st) % 7; nm = spellPc(root, li); }
   if (!nm) { const L = lk.flat ? ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'] : ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']; nm = L[root]; li = LETTERS.indexOf(nm[0]); }
   let out = nm + Q.sym;
   if (ch.b != null && pc(ch.b) !== pc(ch.r)) { // 자리바꿈: 베이스 음 이름은 화음 구성음 글자 자리로
@@ -515,10 +552,25 @@ export function chordName(ch, key) {
 }
 // 응용화성 진행 점수(앞 화음 a → 다음 화음 b, 같은 조 안에서)
 const FN = { T: { T: .45, S: 1, D: .8 }, S: { T: .7, S: .4, D: 1.6 }, D: { T: 2, S: -.7, D: .3 } };
+// 단조 진행(자연·화성단음계): VI–iv–ii°–V–i, III–VI, VII(→III) …
+function minorBase(a, b) {
+  if (!a.mi || !b.mi || a.fn === 'A' || a.n6 || a.a6) return null;
+  const n = a.name, m = b.name, isD = b.r === 7 && b.fn === 'D';
+  if (n === 'VI' || n === 'VImaj7') return /^(iv|iv7|ii°|iiø7)$/.test(m) ? 1.2 : isD ? 1.6 : m === 'VII' ? .8 : m === 'III' ? .6 : b.a6 ? 1.2 : null;
+  if (n === 'iv' || n === 'iv7') return isD ? 1.6 : m === 'i' ? 1.4 : m === 'VII' ? 1 : /^(ii°|iiø7)$/.test(m) ? .9 : null;
+  if (n === 'ii°' || n === 'iiø7') return isD ? 2.4 : -.4;
+  if (n === 'v') return m === 'VI' ? 1.2 : m === 'iv' ? .8 : m === 'i' ? .6 : null;
+  if (n === 'III' || n === 'IIImaj7') return m === 'VI' ? 1.2 : m === 'iv' ? 1 : m === 'VII' ? .6 : null;
+  if (a.fn === 'D' && a.r === 7 && m === 'VI') return 1.4; // 위종지 V → VI
+  if (a.fn === 'D' && m === 'i') return 2.6;
+  return null;
+}
 function progScore(a, b) {
   if (a.name === b.name) return .25;
   let s;
-  if (a.fn === 'A') { // 부속화음은 제 목표로 해결(위종지 정도는 봐준다)
+  const mb = minorBase(a, b);
+  if (mb != null) s = mb;
+  else if (a.fn === 'A') { // 부속화음은 제 목표로 해결(위종지 정도는 봐준다)
     if (b.r === a.to && b.fn !== 'A' && b.q !== 'dim7') s = 2.8;
     else if (b.fn === 'A' && b.r === pc(a.to)) s = 1.4; // 부속화음 사슬(V7/ii → V7/V …)
     else if (b.g <= 2 && b.fn !== 'A' && ((pc(b.r - a.to) === 9 && /^m/.test(b.q)) || (pc(b.r - a.to) === 8 && (b.q === '' || b.q === 'maj7')))) s = .4; // 위종지(목표의 vi · ♭VI)
@@ -548,6 +600,8 @@ export function harmonize(melody, bars, key, opts = {}) {
   const maxG = { basic: 0, near: 1, far: 2, all: 3 }[range] ?? 3;
   const jazz = ['ballad', 'jazz'].includes(opts.genre);
   const pool0 = DEG.filter(d => d.g <= maxG && (d.g > 0 || !base || base.includes(d.name) || d.c7 || d.name === 'vii°') && (maxG > 0 || !d.c7 || d.name === 'V7'));
+  const poolM = DEG_MIN.filter(d => d.g <= maxG && (maxG > 0 || !d.c7 || d.name === 'V7'));
+  const minor0 = opts.minor ?? KEYMAP.minor; // 곡 처음이 나란한 단조인지
   const per = [1, 2, 4].includes(+opts.perBar) ? +opts.perBar : 1;
   const cut = per === 1 ? [0] : per === 2 ? (is44() ? [0, 8] : METER.groups.length > 1 ? groupStarts() : beatStarts().filter((_, i, a) => i === 0 || i === a.length - 1)) : beatStarts();
   const SEG = [];
@@ -556,8 +610,9 @@ export function harmonize(melody, bars, key, opts = {}) {
   const segs = SEG.length, perN = cut.length;
   // 조 지도: 자리마다 그 조(전조·변조)
   const kmap = (opts.keys || KEYMAP.list || []).filter(x => KEYS[x.key]).sort((a, b) => a.bar - b.bar);
-  const keyAt = s => { let kk = key; for (const x of kmap) if (barStart(x.bar) <= s) kk = x.key; return kk; };
-  const segKey = SEG.map(([s]) => keyAt(s));
+  const keyAt = s => { let kk = key, mi = minor0; for (const x of kmap) if (barStart(x.bar) <= s) { kk = x.key; mi = !!x.minor; } return kk + (mi ? 'm' : ''); };
+  const segKey = SEG.map(([s]) => keyAt(s)); // 'C' · 'Cm'(= 가단조: 다장조 조표의 나란한 단조)
+  const KK = id => KEYS[id.replace(/m$/, '')] || k0, isMi = id => /m$/.test(id), tonicOf = id => pc(KK(id).tonic + (isMi(id) ? 9 : 0));
   // 선율: 앞뒤 음(비화성음이 2도로 오가는지)
   const mel = melody.filter(n => n.p != null).slice().sort((a, b) => a.s - b.s);
   const nb = mel.map((n, i) => ({ n, pv: mel[i - 1], nx: mel[i + 1] }));
@@ -571,7 +626,8 @@ export function harmonize(melody, bars, key, opts = {}) {
   const posInStanza = l => { let p = 0; for (let x = l - 1; x >= 0 && sung(x) && !stanzaEnd(x); x--) p++; return p; };
   // 선율 맞춤: 화음음 + / 비화성음은 경과·이웃(약박·2도)이면 가볍게, 센박 비화성음·반음계 음은 무겁게
   const fit = (ch, i, kk) => {
-    const lk = KEYS[kk] || k0, tones = chordTones(ch, lk.tonic), scale = MAJOR.map(x => pc(lk.tonic + x));
+    const lk = KK(kk), tones = chordTones(ch, tonicOf(kk)), scale = MAJOR.map(x => pc(lk.tonic + x));
+    if (isMi(kk)) scale.push(pc(lk.tonic + 8)); // 화성단음계 이끎음(가단조의 솔♯)도 조 안의 음
     const a = SEG[i][0], b = a + SEG[i][1];
     let sc = 0;
     for (const { n, pv, nx } of nb) {
@@ -593,23 +649,23 @@ export function harmonize(melody, bars, key, opts = {}) {
   };
   const prior = ch => GPEN[ch.g] * (per === 4 ? .6 : 1) + (ch.c7 ? (ch.name === 'V7' ? .05 : jazz ? .12 : ch.g ? .15 : .35) : 0) + (ch.q === 'aug' ? .4 : 0);
   // 가설(조마다 화음 묶음) — 뿌리는 원래 조 기준 r로 바꿔 둔다
-  const cand = segKey.map(kk => { const t = (KEYS[kk] || k0).tonic; return pool0.map(d => ({ ...d, kk, R: pc(t + d.r - k0.tonic) })); });
+  const cand = segKey.map(kk => { const t = tonicOf(kk); return (isMi(kk) ? poolM : pool0).map(d => ({ ...d, kk, R: pc(t + d.r - k0.tonic) })); });
   const sd = (ch, i) => opts.seed ? (((ch.r * 7 + ch.st * 3 + i * 13 + opts.seed * 5) % 9) * .04) : 0;
-  const cad = (ch, i) => { // 종지 · 프레이즈
-    let s = 0; const l = lineOfSeg(i);
-    if (i === segs - 1) return ch.name === 'I' ? 5 : ch.name === 'Imaj7' ? (jazz ? 5 : 3.8) : ch.fn === 'T' ? -1.5 : -3;
+  const cad = (ch, i) => { // 종지 · 프레이즈 (단조는 i로 마치고, 같은으뜸음 장조 I(피카르디 3도)도 된다)
+    let s = 0; const l = lineOfSeg(i), T0 = ch.mi ? 'i' : 'I';
+    if (i === segs - 1) return ch.name === T0 ? 5 : ch.mi && ch.name === 'I' ? 3.6 : ch.name === 'Imaj7' ? (jazz ? 5 : 3.8) : ch.fn === 'T' ? -1.5 : -3;
     if (i === segs - 2) s += ch.name === 'V7' ? 1.8 : ch.name === 'V' ? 1.4 : ch.fn === 'D' ? .6 : 0;
     if (i === segs - 3) s += ch.fn === 'S' ? .7 + (ch.g === 3 ? .35 : 0) : 0; // 마지막 종지 앞 버금딸림(나폴리·증6도 이 자리)
     if (lineEndSeg.has(i) && sung(l)) {
-      if (stanzaEnd(l)) s += ch.name === 'I' || ch.name === 'Imaj7' ? 2.2 : ch.fn === 'T' ? .4 : ch.fn === 'D' ? -.3 : -.8; // 정격 종지
-      else if (posInStanza(l) % 2 === 0) s += ch.fn === 'D' && ch.r === 7 ? 1.3 : ch.name === 'I' ? .5 : ch.fn === 'A' && ch.to === 7 ? .5 : 0; // 반종지(물음)
-      else s += ch.name === 'I' ? 1.3 : ch.name === 'vi' ? .4 : 0; // 답(정격·위종지)
+      if (stanzaEnd(l)) s += ch.name === T0 || ch.name === 'Imaj7' ? 2.2 : ch.fn === 'T' ? .4 : ch.fn === 'D' ? -.3 : -.8; // 정격 종지
+      else if (posInStanza(l) % 2 === 0) s += ch.fn === 'D' && ch.r === 7 ? 1.3 : ch.name === T0 ? .5 : ch.fn === 'A' && ch.to === 7 ? .5 : 0; // 반종지(물음)
+      else s += ch.name === T0 ? 1.3 : ch.name === (ch.mi ? 'VI' : 'vi') ? .4 : 0; // 답(정격·위종지)
     }
     if (linePenSeg.has(i) && sung(l) && stanzaEnd(l)) s += ch.fn === 'D' ? .9 : ch.fn === 'S' ? .2 : 0;
     return s;
   };
   // 비터비
-  let best = cand[0].map(ch => ({ s: fit(ch, 0, ch.kk) - prior(ch) + (ch.name === 'I' ? 3 : ch.fn === 'T' ? .3 : -1.2) + sd(ch, 0), path: [ch] }));
+  let best = cand[0].map(ch => ({ s: fit(ch, 0, ch.kk) - prior(ch) + (ch.name === (ch.mi ? 'i' : 'I') ? 3 : ch.fn === 'T' ? .3 : -1.2) + sd(ch, 0), path: [ch] }));
   for (let i = 1; i < segs; i++) {
     best = cand[i].map(ch => {
       let top = null;
@@ -618,7 +674,7 @@ export function harmonize(melody, bars, key, opts = {}) {
         let tr;
         if (prev.kk === ch.kk) tr = progScore(prev, ch);
         else { // 조가 바뀌는 자리: 앞 화음을 새 조로 읽어(피벗) 이어 본다
-          const t2 = KEYS[ch.kk].tonic, pr = pc(KEYS[prev.kk].tonic + prev.r - t2), piv = DEG.find(d => d.r === pr && d.q === prev.q);
+          const pr = pc(tonicOf(prev.kk) + prev.r - tonicOf(ch.kk)), piv = (isMi(ch.kk) ? DEG_MIN : DEG).find(d => d.r === pr && d.q === prev.q);
           tr = piv ? progScore(piv, ch) + (piv.g === 0 && prev.g === 0 ? .6 : 0) : .2;
         }
         let s = b.s + tr * (opts.flow || 1) / (per === 4 && i % perN ? 3 : 1);
@@ -635,12 +691,12 @@ export function harmonize(melody, bars, key, opts = {}) {
   best[0].path.forEach((ch, i) => {
     const [s, segLen] = SEG[i], prev = out[out.length - 1];
     if (prev && prev.deg === ch.name && prev.k0 === ch.kk && barOf(prev.s) === barOf(s)) { prev.d += segLen; return; }
-    const lk = KEYS[ch.kk] || k0, c = { s, d: segLen, r: ch.R, q: ch.q, deg: ch.name, g: ch.g, k0: ch.kk };
-    if (ch.b != null) c.b = pc(lk.tonic + ch.b - k0.tonic);
+    const c = { s, d: segLen, r: ch.R, q: ch.q, deg: ch.name, g: ch.g, k0: ch.kk, ...(ch.mi ? { mi: 1 } : {}) };
+    if (ch.b != null) c.b = pc(tonicOf(ch.kk) + ch.b - k0.tonic);
     out.push(c);
   });
   bassLine(out, melody, k0);
-  out.forEach(c => { if (c.k0 !== key) c.k = c.k0; delete c.k0; c.name = chordName(c, key); });
+  out.forEach(c => { const kid = c.k0.replace(/m$/, ''); if (kid !== key) c.k = kid; delete c.k0; c.name = chordName(c, key); });
   return out;
 }
 // 베이스 진행 다듬기: 뿌리 베이스가 크게 뛰면 첫자리바꿈으로 2도 진행(I – V6 – vi …) · 끝·종지 화음은 기본 자리
@@ -939,16 +995,16 @@ export function styleVocal(melody, settings, variant, key = 'C') {
 // ── 코드 직접 고르기 ──
 export const CHORD_POOL = DEG;
 export function makeChord(r, q, s, d, key, x = {}) {
-  const c = { s, d, r, q, ...(x.b != null ? { b: x.b } : {}), ...(x.k && x.k !== key ? { k: x.k } : {}) };
-  const local = c.k || key, rr = pc((KEYS[key] || KEYS.C).tonic + r - (KEYS[local] || KEYS.C).tonic);
-  const dg = (x.deg && DEG.find(y => y.name === x.deg && y.r === rr && y.q === q)) || DEG.find(y => y.r === rr && y.q === q);
+  const c = { s, d, r, q, ...(x.b != null ? { b: x.b } : {}), ...(x.k && x.k !== key ? { k: x.k } : {}), ...(x.mi ? { mi: 1 } : {}) };
+  const local = c.k || key, rr = pc((KEYS[key] || KEYS.C).tonic + r - (KEYS[local] || KEYS.C).tonic - (x.mi ? 9 : 0)), P0 = x.mi ? DEG_MIN : DEG;
+  const dg = (x.deg && P0.find(y => y.name === x.deg && y.r === rr && y.q === q)) || P0.find(y => y.r === rr && y.q === q);
   c.deg = dg ? dg.name : ''; c.g = dg ? dg.g : 0; c.name = chordName(c, key); return c;
 }
 // 도수 이름(V7/V · N6 …)으로 화음 만들기 — local: 그 자리의 조(전조한 곳)
-export function chordFromDeg(name, s, d, key, local = null) {
-  const g = DEG.find(x => x.name === name); if (!g) return null;
-  const k0 = KEYS[key] || KEYS.C, lk = KEYS[local || key] || k0, sh = lk.tonic - k0.tonic;
-  return makeChord(pc(g.r + sh), g.q, s, d, key, { deg: g.name, ...(g.b != null ? { b: pc(g.b + sh) } : {}), ...(local && local !== key ? { k: local } : {}) });
+export function chordFromDeg(name, s, d, key, local = null, minor = false) {
+  const g = (minor ? DEG_MIN : DEG).find(x => x.name === name); if (!g) return null;
+  const k0 = KEYS[key] || KEYS.C, lk = KEYS[local || key] || k0, sh = lk.tonic + (minor ? 9 : 0) - k0.tonic;
+  return makeChord(pc(g.r + sh), g.q, s, d, key, { deg: g.name, mi: minor, ...(g.b != null ? { b: pc(g.b + sh) } : {}), ...(local && local !== key ? { k: local } : {}) });
 }
 // 코드마다 노래 음이 화음음과 얼마나 맞는지(0~1, 길이 가중)
 export function chordFit(melody, chords, key) {

@@ -1,5 +1,5 @@
 // LIVE SCORE · 악보 — abc 악보 글(화면 표시), MusicXML(뮤즈스코어)
-import { BAR, KEYS, METER, KEYMAP, keyAtBar, barStart, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=22';
+import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=23';
 
 const SHARP_N = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const FLAT_N = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
@@ -48,8 +48,8 @@ export function buildAbc(o) { return buildAbcMap(o).abc; }
 // layout: intro(전주 마디 수 — 0이면 못갖춘마디는 짧은 첫 마디), sections [{bar, name}](리허설 표시·겹세로줄),
 // header {subtitle, credit, style, info}(악보 머리), 성부마다 dyn [{s, m}](셈여림) · tech [{s, text}](주법 글)
 // keys: 조 지도(전조) · transposed: 이조 악기를 기보음으로(피날레 '실음 보기' 끔)
-export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars, perLine = 4, voices, showTitle = true, pickup = METER.pickup, cutEnd, barNumbers = true, intro = 0, sections = null, header = null, multirest = false, keys = KEYMAP.list, transposed = false }) {
-  const kAt = b => keyAtBar(Math.max(0, b), key, keys), kChg = b => b > 0 && kAt(b) !== kAt(b - 1);
+export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars, perLine = 4, voices, showTitle = true, pickup = METER.pickup, cutEnd, barNumbers = true, intro = 0, sections = null, header = null, multirest = false, keys = KEYMAP.list, transposed = false, minor = KEYMAP.minor }) {
+  const kAt = b => keyAtBar(Math.max(0, b), key, keys), mAt = b => minorAtBar(Math.max(0, b), minor, keys), kChg = b => b > 0 && (kAt(b) !== kAt(b - 1) || mAt(b) !== mAt(b - 1));
   if (intro) pickup = 0; // 전주가 있으면 여린내기 음은 전주 마지막 마디 안에 들어간다
   if (cutEnd == null) { // 못갖춘마디로 시작하면 마지막 마디를 그만큼 짧게(그 자리에 음이 없을 때만)
     const lastEnd = Math.max(0, ...voices.flatMap(v => v.notes.map(n => n.s + n.d)));
@@ -78,7 +78,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
   if (barNumbers) push('%%measurenb 0'); // 줄마다 첫 마디 번호
   if (pickup) push('%%setbarnb 0'); // 못갖춘마디는 0마디
   if (voices.length > 1) push('%%score ' + scoreLine(voices));
-  push('K:' + key);
+  push('K:' + keyAbc(key, minor));
   voices.forEach(v => push(`V:${v.id} clef=${v.clef === 'perc' ? 'perc' : v.clef || 'treble'}${voices.length > 1 ? ` name="${(v.name || '').replace(/"/g, '')}"${v.sub ? ` subname="${v.sub}"` : ''}` : ''}`));
   const vp = voices.map(v => {
     const notes = v.drum ? v.notes.map(n => ({ ...n, chord: undefined, ref: n })) : v.notes;
@@ -118,7 +118,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
       const tr = transposed && !v.drum && v.trans ? v.trans : 0; // 이조 악기: 기보음 = 실음 + trans, 조표도 그만큼
       const vkey = b => { const k0 = v.key && !keys.length ? v.key : kAt(b); return tr ? shiftKey(k0, tr) : k0; };
       const k0 = vkey(segs[0].b);
-      let mus = `[V:${v.id}] ` + (li === 0 && v.drum ? '[K:none clef=perc] ' : !v.drum && (k0 !== key || kChg(segs[0].b)) ? `[K:${k0}] ` : ''); // 타악기 보표에는 조표를 적지 않는다 · 줄마다 그 자리 조
+      let mus = `[V:${v.id}] ` + (li === 0 && v.drum ? '[K:none clef=perc] ' : !v.drum && (k0 !== key || kChg(segs[0].b)) ? `[K:${keyAbc(k0, mAt(segs[0].b))}] ` : ''); // 타악기 보표에는 조표를 적지 않는다 · 줄마다 그 자리 조
       const lyr = [], local = [];
       const dsp = p => p + (v.disp || 0) + tr; // 옥타브 위로 적는 악기(기타·베이스) · 이조 악기
       for (const { b, z } of segs) {
@@ -130,7 +130,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
         }
         const bar = new Map(), bk = vkey(b);
         if (vi === 0 && secAt.has(b)) mus += `[P:${secAt.get(b)}] `;
-        if (!v.drum && kChg(b) && b !== segs[0].b) mus += `[K:${bk}] `; // 조바꿈: 새 조표
+        if (!v.drum && kChg(b) && b !== segs[0].b) mus += `[K:${keyAbc(bk, mAt(b))}] `; // 조바꿈: 새 조표
         if (meterChg(b)) { const sg = meterSigOf(meterAtBar(b)); mus += `[M:${sg.num}/${sg.den}] `; } // 변박자: 새 박자표
         const endBar = b === bars - 1 ? '|]' : (secAt.has(b + 1) || kChg(b + 1)) && b >= first && !(pickup && b === -1) ? '||' : '|';
         const inBar = pieces.filter(q => q.s >= barStart(b) && q.s < barStart(b + 1));
@@ -210,8 +210,8 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 const DRUM_X = { kick: ['F', 4, 36], snare: ['C', 5, 38], tom: ['E', 5, 45], hat: ['G', 5, 42], ride: ['F', 5, 51], crash: ['A', 5, 49], tamb: ['E', 5, 54] };
 
 // parts: [{name, clef, notes, drum?, program, lyrics?:flow, chords?:[{s,r,q,name}] }]
-export function buildMusicXML({ title, sub, tempo, key, bars, parts, pickup = METER.pickup, intro = 0, sections = null, header = null, keys = KEYMAP.list }) {
-  const kAt = b => keyAtBar(Math.max(0, b), key, keys);
+export function buildMusicXML({ title, sub, tempo, key, bars, parts, pickup = METER.pickup, intro = 0, sections = null, header = null, keys = KEYMAP.list, minor = KEYMAP.minor }) {
+  const kAt = b => keyAtBar(Math.max(0, b), key, keys), mAt = b => minorAtBar(Math.max(0, b), minor, keys), mode = b => (mAt(b) ? 'minor' : 'major');
   if (intro) pickup = 0;
   const first = intro ? -intro : pickup ? -1 : 0;
   const lastEnd = Math.max(0, ...parts.flatMap(p => p.notes.map(n => n.s + n.d)));
@@ -264,15 +264,15 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
       const num = intro ? b - first + 1 : b + 1;
       x += `    <measure number="${num}"${!intro && b < 0 ? ' implicit="yes"' : ''}>\n`;
       { // 조바꿈 · 변박자: 그 마디 첫머리에 새 조표·박자표
-        const kc = b > b0 && b > 0 && kAt(b) !== kAt(b - 1), mc = b > b0 && meterChg(b);
+        const kc = b > b0 && b > 0 && (kAt(b) !== kAt(b - 1) || mAt(b) !== mAt(b - 1)), mc = b > b0 && meterChg(b);
         if (kc) { pkey = pkAt(b); pk = KEYS[pkey] || k; }
-        if ((kc && !p.drum) || mc) { const sg = meterSigOf(meterAtBar(b)); x += `      <attributes>${kc && !p.drum ? `<key><fifths>${pk.fifths}</fifths><mode>major</mode></key>` : ''}${mc ? `<time><beats>${sg.num}</beats><beat-type>${sg.den}</beat-type></time>` : ''}</attributes>\n`; }
+        if ((kc && !p.drum) || mc) { const sg = meterSigOf(meterAtBar(b)); x += `      <attributes>${kc && !p.drum ? `<key><fifths>${pk.fifths}</fifths><mode>${mode(b)}</mode></key>` : ''}${mc ? `<time><beats>${sg.num}</beats><beat-type>${sg.den}</beat-type></time>` : ''}</attributes>\n`; }
       }
       if (i === 0 && secAt.has(b)) x += `      <direction placement="above"><direction-type><rehearsal enclosure="rectangle">${esc(secAt.get(b))}</rehearsal></direction-type></direction>\n`;
       if (b === b0) {
         const clef = p.drum ? '<sign>percussion</sign><line>2</line>' : p.clef === 'bass' ? '<sign>F</sign><line>4</line>' : p.clef === 'alto' ? '<sign>C</sign><line>3</line>' : p.clef === 'treble-8' ? '<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change>' : '<sign>G</sign><line>2</line>';
         const tx = disp || tr ? `<transpose><diatonic>${-(7 * disp / 12 + (DIA[tr] ?? Math.round(tr * 7 / 12)))}</diatonic><chromatic>${-(disp + tr)}</chromatic></transpose>` : '';
-        x += `      <attributes><divisions>4</divisions><key><fifths>${pk.fifths}</fifths><mode>major</mode></key><time><beats>${meterSig().num}</beats><beat-type>${meterSig().den}</beat-type></time><clef>${clef}</clef>${tx}</attributes>\n`;
+        x += `      <attributes><divisions>4</divisions><key><fifths>${pk.fifths}</fifths><mode>${mode(b)}</mode></key><time><beats>${meterSig().num}</beats><beat-type>${meterSig().den}</beat-type></time><clef>${clef}</clef>${tx}</attributes>\n`;
         if (i === 0) { const [bu, dot, pm] = tempoMark(tempo).xml; x += `      <direction placement="above"><direction-type><metronome><beat-unit>${bu}</beat-unit>${dot ? '<beat-unit-dot/>' : ''}<per-minute>${pm}</per-minute></metronome></direction-type><sound tempo="${tempo}"/></direction>\n`; }
       }
       const inBar = pieces.filter(q => q.s >= barStart(b) && q.s < barStart(b + 1));
