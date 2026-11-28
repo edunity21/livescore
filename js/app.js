@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=25';
-import * as SND from './sound.js?v=25';
-import * as MIDI from './midi.js?v=25';
-import * as SC from './score.js?v=25';
-import * as HUM from './hum.js?v=25';
+import * as C from './core.js?v=26';
+import * as SND from './sound.js?v=26';
+import * as MIDI from './midi.js?v=26';
+import * as SC from './score.js?v=26';
+import * as HUM from './hum.js?v=26';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=25';
-import * as PLUS from './plus.js?v=25';
-import * as ORCH from './orch.js?v=25';
-import * as CAM from './cam.js?v=25';
-import * as A2S from './a2s.js?v=25';
-import * as A2Q from './a2q.js?v=25';
-import * as MXL from './mxl.js?v=25';
+import { createEditor, activeEditor } from './editor.js?v=26';
+import * as PLUS from './plus.js?v=26';
+import * as ORCH from './orch.js?v=26';
+import * as CAM from './cam.js?v=26';
+import * as A2S from './a2s.js?v=26';
+import * as A2Q from './a2q.js?v=26';
+import * as MXL from './mxl.js?v=26';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2179,7 +2179,7 @@ window.__ls = { S: () => S, U, go, C, SC, MIDI, SND, loadDemo: () => { loadDemo(
 
 // ── 음원(MP3)으로 악보 만들기 ── 노래 선율 찾기(Basic Pitch, 이 기기 안에서) → 박·조 → 가사 붙이기 → 새 곡
 const A2 = { mix: null, vox: null, midi: null, tag: null, res: null, song: null, src: null };
-function a2sOpen() { $('#a2sDlg').showModal(); }
+function a2sOpen() { libUI(); $('#a2sDlg').showModal(); }
 (() => { const sel = $('#a2sMeter'); if (sel) sel.innerHTML = '<option value="auto">자동(박자 찾기)</option>' + Object.entries(C.METER_KINDS).map(([k, nm]) => `<optgroup label="${nm}">${Object.keys(C.METERS).filter(m => C.METERS[m].kind === k).map(m => `<option value="${m}">${C.meterLabel(m)}</option>`).join('')}</optgroup>`).join(''); })();
 $('#a2sX').onclick = () => { a2sStop(); $('#a2sDlg').close(); };
 const a2sVocal = n => { const s = (MIDI.stemName(n) || n).toLowerCase(); return /vocal|voice|vox|lead|melody|보컬|노래/.test(s) && !/backing|harmony|백보컬|코러스/.test(s); };
@@ -2246,7 +2246,7 @@ async function a2sDecode(file) {
 const a2sMono = (L, R) => { const x = new Float32Array(L.length); for (let i = 0; i < x.length; i++) x[i] = (L[i] + R[i]) / 2; return x; };
 $('#a2sGo').onclick = async () => {
   const st = m => { $('#a2sState').textContent = m; }, bar = p => { $('#a2sBar').style.width = Math.round(p * 100) + '%'; };
-  $('#a2sGo').disabled = true; $('#a2sOut').hidden = true; a2sStop();
+  $('#a2sGo').disabled = true; $('#a2sOut').hidden = true; a2sStop(); A2.rid = C.uid();
   try {
     if (A2.midi) { await a2sFromMidi(st, bar); return; }
     st('음원을 여는 중…'); bar(.02);
@@ -2405,6 +2405,7 @@ function a2sBuild() {
     SC.renderAbc($('#a2sScore'), SC.buildAbc({ tempo: bpm, key, keys: [], minor: !!A2.minor, bars: Math.max(2, song.lines.length * slb), perLine: slb === 3 ? 3 : 4, showTitle: false, pickup: song.pickup, voices: [SC.melodyVoice(mel, song.lines, null)] }));
   } finally { syncMeter(); C.METER.pickup = old; }
   $('#a2sOut').hidden = false;
+  libSave(); // 보관함에 — 빠르기·박자를 고치면 같은 칸을 새로
 }
 $('#a2sGrid').onchange = () => a2sBuild();
 $('#a2sMeter').onchange = () => { if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
@@ -2441,26 +2442,58 @@ function a2sPlay(both) {
   if (both) SND.play([{ inst: 'voice', vol: .95, notes: song.melody }], A2.res.bpm, { from, warp: a2sTimeOf }); // 박 지도대로(루바토를 따라) 친다
   src.start(c.currentTime + .12, at); a2sSrc = src;
 }
+// 음원으로 만든 악보로 새 곡 시작(분석 결과 · 보관함 공용)
+function startFromA2(song, meta) {
+  autoSnap('음원으로 새 곡 전'); a2sStop();
+  const old = S; S = blank(); S.group = old.group; S.roles = old.roles; S.mode = old.mode;
+  S.title = meta.title || '새 노래';
+  S.tempo = Math.max(40, Math.min(200, Math.round(meta.bpm || 92)));
+  S.key = meta.key || 'C'; S.minor = !!meta.minor; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.meters = tailMap(song); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = meta.grid || (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2);
+  S.lyrics = song.lines.map(l => ({ text: l.text, chorus: !!l.chorus }));
+  S.melody = song.melody.map(n => ({ id: C.uid(), p: n.p, s: n.s, d: n.d, lx: n.lx }));
+  const tu = 60 / S.tempo / 4;
+  S.take = { tempo: S.tempo, events: song.melody.map(n => ({ p: n.p, v: 88, t: +((n.uq ?? n.s) * tu).toFixed(4), d: +((n.ud ?? n.d) * tu).toFixed(4) })) };
+  S.made = true; S.from = meta.from;
+  if (song.firstBar > 0) S.arr.settings.intro = Math.min(4, song.firstBar >= 4 ? 4 : 2);
+  U.hist = []; save(); fillSetup(); $('#a2sDlg').close(); go(5);
+  toast(`「${S.title}」 — ${S.lyrics.length}줄 · 음 ${S.melody.length}개로 새 곡을 열었어요. 5단계에서 글자 자리를 확인해요`);
+}
+const a2sTitle = () => { const srcF = A2.mix || A2.vox || (A2.midi && A2.midi.file); return ((A2.tag && A2.tag.title) || (A2.midi ? A2.midi.file.name.replace(/\s*\([^()]*\)\s*\.midi?$/i, '') : srcF ? srcF.name : '')).replace(/\.[^.]+$/, '')
+  .replace(/\s*\((?:lead |backing |main )?(?:vocals?|voice|보컬|노래)\)\s*$/i, '').replace(/^\d+[ _]+/, '').slice(0, 40) || '새 노래'; }; // 스템 이름표 '(Vocals)'는 뺀다
 $('#a2sUse').onclick = () => {
   const song = A2.song; if (!song) return;
   ask('지금 곡 대신 이 음원으로 만든 악보로 새 곡을 시작할까요? 지금 곡은 작업 기록에 남겨 둡니다.', () => {
-    autoSnap('음원으로 새 곡 전'); a2sStop();
-    const old = S; S = blank(); S.group = old.group; S.roles = old.roles; S.mode = old.mode;
     const srcF = A2.mix || A2.vox || A2.midi.file;
-    S.title = ((A2.tag && A2.tag.title) || (A2.midi ? A2.midi.file.name.replace(/\s*\([^()]*\)\s*\.midi?$/i, '') : srcF.name).replace(/\.[^.]+$/, ''))
-      .replace(/\s*\((?:lead |backing |main )?(?:vocals?|voice|보컬|노래)\)\s*$/i, '').replace(/^\d+[ _]+/, '').slice(0, 40) || '새 노래'; // 스템 이름표 '(Vocals)'는 뺀다
-    S.tempo = Math.max(40, Math.min(200, Math.round(+$('#a2sBpm').value || A2.res.bpm)));
-    S.key = A2.key; S.minor = !!A2.minor; S.meter = song.meter || '4/4'; if (song.lineBars && song.lineBars !== C.METERS[S.meter].line) S.lineBars = song.lineBars; C.setMeter(S.meter, S.lineBars); S.meters = tailMap(song); S.pickup = C.PICKUPS[song.pickup] ? song.pickup : 0; C.METER.pickup = S.pickup; S.grid = $('#a2sGrid').value === 'auto' ? (song.melody.some(n => n.s % 2 || n.d % 2) ? 1 : 2) : +$('#a2sGrid').value;
-    S.lyrics = song.lines.map(l => ({ text: l.text, chorus: !!l.chorus }));
-    S.melody = song.melody.map(n => ({ id: C.uid(), p: n.p, s: n.s, d: n.d, lx: n.lx }));
-    const tu = 60 / S.tempo / 4;
-    S.take = { tempo: S.tempo, events: song.melody.map(n => ({ p: n.p, v: 88, t: +((n.uq ?? n.s) * tu).toFixed(4), d: +((n.ud ?? n.d) * tu).toFixed(4) })) };
-    S.made = true; S.from = { kind: A2.midi ? 'midi' : 'audio', name: A2.midi ? A2.midi.file.name : srcF.name, bpm: Math.round(A2.res.bpm * 10) / 10, at: Date.now() };
-    if (song.firstBar > 0) S.arr.settings.intro = Math.min(4, song.firstBar >= 4 ? 4 : 2);
-    U.hist = []; save(); fillSetup(); $('#a2sDlg').close(); go(5);
-    toast(`「${S.title}」 — ${S.lyrics.length}줄 · 음 ${S.melody.length}개로 새 곡을 열었어요. 5단계에서 글자 자리를 확인해요`);
+    startFromA2(song, { title: a2sTitle(), bpm: +$('#a2sBpm').value || A2.res.bpm, key: A2.key, minor: A2.minor, grid: $('#a2sGrid').value === 'auto' ? 0 : +$('#a2sGrid').value,
+      from: { kind: A2.midi ? 'midi' : 'audio', name: A2.midi ? A2.midi.file.name : srcF.name, bpm: Math.round(A2.res.bpm * 10) / 10, at: Date.now() } });
   }, '새 곡 시작');
 };
+// ── 음원 악보 보관함(v26): 분석해 만든 악보를 이 기기에 최근 8개까지 — 다시 분석하지 않고 바로 새 곡으로 ──
+const LIB_KEY = 'livescore-a2s-lib';
+const libGet = () => { try { return JSON.parse(localStorage.getItem(LIB_KEY) || '[]'); } catch (x) { return []; } };
+const libSet = l => { try { localStorage.setItem(LIB_KEY, JSON.stringify(l.slice(0, 8))); } catch (x) { try { localStorage.setItem(LIB_KEY, JSON.stringify(l.slice(0, 3))); } catch (y) { } } };
+function libSave() {
+  const song = A2.song, r = A2.res; if (!song || !r || !A2.rid) return;
+  const srcF = A2.mix || A2.vox || (A2.midi && A2.midi.file);
+  const rec = { id: A2.rid, at: Date.now(), title: a2sTitle(), file: srcF ? srcF.name : '', how: r.how, bpm: Math.round(+$('#a2sBpm').value || r.bpm), key: A2.key, minor: !!A2.minor, grid: $('#a2sGrid').value === 'auto' ? 0 : +$('#a2sGrid').value,
+    song: { meter: song.meter || '4/4', lineBars: song.lineBars || 0, tail: song.tail || null, pickup: song.pickup || 0, firstBar: song.firstBar || 0, lines: song.lines.map(l => ({ text: l.text, chorus: !!l.chorus })), melody: song.melody.map(n => [n.p, n.s, n.d, n.lx, n.uq == null ? null : +(+n.uq).toFixed(2), n.ud == null ? null : +(+n.ud).toFixed(2)]) } };
+  libSet([rec, ...libGet().filter(x => x.id !== rec.id)]); libUI();
+}
+const libSong = rec => ({ ...rec.song, melody: rec.song.melody.map(([p, s, d, lx, uq, ud]) => ({ p, s, d, lx, ...(uq != null ? { uq } : {}), ...(ud != null ? { ud } : {}) })) });
+function libUI() {
+  const l = libGet(); $('#a2sLib').hidden = !l.length; $('#a2sLibN').textContent = l.length ? `${l.length}개` : '';
+  const dt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  $('#a2sLibList').innerHTML = l.map(x => { const sg = x.song, bars = sg.lines.length * (sg.lineBars || (C.METERS[sg.meter] || C.METERS['4/4']).line);
+    return `<li><b>「${esc(x.title)}」</b><span class="meta">${C.tempoText(x.bpm, sg.meter)} · ${C.keyName(x.key, x.minor)} · ${C.meterLabel(sg.meter)}${sg.tail ? ` + 줄 끝 ${C.meterLabel(sg.tail)}` : ''} · ${bars}마디 · 음 ${sg.melody.length}개 · 가사 ${sg.lines.filter(q => q.text).length}줄 · ${esc(x.how || '')} · ${dt(x.at)}</span><button type="button" class="go" data-lib="use" data-id="${x.id}">이 악보로 새 곡</button><button type="button" data-lib="del" data-id="${x.id}" title="보관함에서 지우기">지우기</button></li>`; }).join('');
+}
+$('#a2sLibList').addEventListener('click', e => {
+  const b = e.target.closest('[data-lib]'); if (!b) return;
+  const rec = libGet().find(x => x.id === b.dataset.id); if (!rec) return libUI();
+  if (b.dataset.lib === 'del') { libSet(libGet().filter(x => x.id !== rec.id)); libUI(); return toast(`「${rec.title}」을 보관함에서 지웠어요`); }
+  ask(`보관함의 「${rec.title}」 악보로 새 곡을 시작할까요? 지금 곡은 작업 기록에 남겨 둡니다.`, () => {
+    startFromA2(libSong(rec), { title: rec.title, bpm: rec.bpm, key: rec.key, minor: rec.minor, grid: rec.grid, from: { kind: 'audio', name: rec.file, bpm: rec.bpm, at: Date.now(), lib: true } });
+  }, '새 곡 시작');
+});
 
 // ── 뮤즈스코어 연동: 고친 악보(.musicxml · .mxl) 다시 불러오기 ──
 $('#mxlFile').onchange = async e => {

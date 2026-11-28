@@ -1,12 +1,14 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=25';
-import * as SC from './score.js?v=25';
-import * as SND from './sound.js?v=25';
+import * as C from './core.js?v=26';
+import * as SC from './score.js?v=26';
+import * as SND from './sound.js?v=26';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
 let active = null;
 export const activeEditor = () => active;
+// 마디 복사 클립보드(v26) — 편집기끼리 함께 쓴다(8단계에서 복사해 6단계에 붙이기)
+let CLIP = null;
 
 // opts: { model: () => ({tempo,key,bars,perLine,title,sub,showTitle,voices:[{id,name,clef,notes,drum,lyrics,chords,editable}]}),
 //         onChange(), onPlay(fromUnit), toast(msg), staffwidth }
@@ -18,6 +20,7 @@ export function createEditor(host, opts) {
       <div class="ed-tools">
         <div class="ed-grp" aria-label="음 높이"><button type="button" data-e="up" title="반음 위 (↑)">▲</button><button type="button" data-e="down" title="반음 아래 (↓)">▼</button><button type="button" data-e="oup" title="옥타브 위 (Shift+↑)">8va</button><button type="button" data-e="odown" title="옥타브 아래 (Shift+↓)">8vb</button></div>
         <div class="ed-grp lens" aria-label="음 길이">${LENS.map(([d, n]) => `<button type="button" data-len="${d}">${n}</button>`).join('')}</div>
+        <div class="ed-grp ed-rgrp" aria-label="마디 복사"><button type="button" data-e="copy" title="고른 마디 복사 (Ctrl+C) — Shift+클릭·Shift+←→로 여러 마디">복사</button><button type="button" data-e="paste" title="고른 마디에 붙이기 (Ctrl+V)">붙이기</button></div>
         <div class="ed-grp"><button type="button" data-e="del" title="쉼표로 (Delete · Backspace · R)">지우기</button><button type="button" data-e="undo" title="되돌리기 (Ctrl+Z)">되돌리기</button><button type="button" data-e="redo" title="다시 하기 (Ctrl+Y · Ctrl+Shift+Z)">다시</button></div>
         <div class="ed-grp ed-plays"><button type="button" data-e="playall" class="pl" title="처음부터 듣기 (Space)">▶ 처음부터</button><button type="button" data-e="play" class="pl2" title="고른 마디부터 듣기">▶ 여기부터</button></div>
         <div class="ed-grp ed-speed" role="group" aria-label="재생 빠르기"><button type="button" data-sp="-1" title="느리게">−</button><b class="ed-spv" title="재생 빠르기(악보의 빠르기는 그대로)">100%</b><button type="button" data-sp="1" title="빠르게">＋</button></div>
@@ -30,7 +33,7 @@ export function createEditor(host, opts) {
     <div class="ed-keyhelp" hidden></div>
     <div class="score ed-score"><div class="ed-cursor" hidden></div></div>`;
   const scoreEl = host.querySelector('.ed-score');
-  const E = { marks: [], tune: null, sel: null, hist: [], fut: [], model: null, view: 'page', tl: null, follow: false, speed: 1, len: 4, concert: false };
+  const E = { marks: [], tune: null, sel: null, range: null, shift: false, hist: [], fut: [], model: null, view: 'page', tl: null, follow: false, speed: 1, len: 4, concert: false };
   try { E.view = localStorage.getItem('livescore-view') || 'page'; E.speed = +localStorage.getItem('livescore-speed') || 1; E.concert = localStorage.getItem('livescore-concert') === '1'; } catch (x) { }
   const SPEEDS = [.5, .6, .7, .75, .8, .9, 1, 1.1, 1.25, 1.5];
   function speedUI() {
@@ -121,14 +124,21 @@ export function createEditor(host, opts) {
     return E.marks.filter(m => m.vi === s.vi && (s.ref ? m.q.ref === s.ref : m.q.p == null && m.q.s === s.s));
   }
   function paintSel() {
-    scoreEl.querySelectorAll('.ed-on').forEach(e => e.classList.remove('ed-on'));
+    scoreEl.querySelectorAll('.ed-on,.ed-rng').forEach(e => e.classList.remove('ed-on', 'ed-rng'));
     const ms = selMarks();
     ms.forEach(m => { elsOf(m).forEach(e => e.classList.add('ed-on')); });
+    const r = E.range;
+    if (r) E.marks.forEach(m => { if (m.vi >= r.v0 && m.vi <= r.v1) { const b = C.barOf(m.q.s); if (b >= r.b0 && b <= r.b1) elsOf(m).forEach(e => e.classList.add('ed-rng')); } });
     label();
   }
   function label() {
     const s = E.sel, what = host.querySelector('.ed-what');
-    host.classList.toggle('has-sel', !!s);
+    host.classList.toggle('has-sel', !!s || !!E.range); host.classList.toggle('has-rng', !!E.range);
+    if (E.range) {
+      const r = E.range, vs = E.model.voices.slice(r.v0, r.v1 + 1).map(v => v.name), n = r.b1 - r.b0 + 1;
+      what.textContent = `${vs.length > 2 ? `${vs[0]} 외 ${vs.length - 1}개 보표` : vs.join('·')} · ${barName(r.b0)}${n > 1 ? `~${barName(r.b1)}` : ''} 고름(${n}마디) — Ctrl+C 복사 · Ctrl+X 잘라내기 · Ctrl+V 붙이기 · Del 비우기 · ↑↓ 음계 · Shift+↑↓ 옥타브 · Esc`;
+      host.querySelectorAll('[data-len]').forEach(b => b.classList.remove('on')); return;
+    }
     if (!s) { what.textContent = '음표를 눌러 고르세요'; return; }
     const v = voiceOf(s.vi), b0 = C.barOf(s.ref ? s.ref.s : s.s) + 1, intro = E.model.intro || 0;
     const bar = b0 >= 1 ? b0 : intro ? `전주 ${b0 + intro}` : '못갖춘';
@@ -142,6 +152,11 @@ export function createEditor(host, opts) {
     active = api;
     const m = markAt(Math.max(el.startChar, (el.endChar || el.startChar + 1) - 1)); if (!m) return;
     const v = voiceOf(m.vi);
+    if (E.shift && !LY.on && (E.sel || E.range)) { // Shift+클릭: 마디 범위(피날레 선택 도구처럼)
+      const a = E.range ? { vi: E.range.av, b: E.range.ab } : { vi: E.sel.vi, b: C.barOf(cur0()) };
+      setRange(a.vi, a.b, m.vi, C.barOf(m.q.s)); return;
+    }
+    E.range = null;
     if (LY.on && m.vi === lyVoice() && m.q.p != null) { lySave(); E.sel = { vi: m.vi, ref: m.q.ref }; paintSel(); lyOpen(); return; } // 가사 입력 중: 누른 음표로
     if (LY.on) lyClose();
     if (!v.editable) { E.sel = null; paintSel(); opts.toast && opts.toast(v.lockMsg || '이 파트는 여기서 고칠 수 없어요'); return; }
@@ -290,6 +305,93 @@ export function createEditor(host, opts) {
       E.sel = nx.q.p == null ? { vi, s: nx.q.s, d: nx.q.d } : { vi, ref: nx.q.ref }; paintSel(); preview(); return;
     }
   }
+  // ── 마디 고르기 · 복사 · 붙이기(v26, 피날레 선택 도구처럼) ──
+  //  Shift+클릭 · Shift+←→ · Shift+[ ] 로 마디 범위, Shift+Alt+↑↓ 로 위·아래 보표까지 — Ctrl+C·X·V · Del · ↑↓(음계) · Shift+↑↓(옥타브) · +/−(반음)
+  const barName = b => (b >= 0 ? `${b + 1}마디` : (E.model.intro ? `전주 ${b + E.model.intro + 1}마디` : '못갖춘마디'));
+  const minBar = () => -(E.model.intro || (E.model.start < 0 ? 1 : 0)), maxBar = () => Math.max(0, (E.model.bars || 1) - 1);
+  function setRange(av, ab, hv, hb) {
+    hb = Math.max(minBar(), Math.min(maxBar(), hb)); hv = Math.max(0, Math.min(E.model.voices.length - 1, hv));
+    E.range = { av, ab, hv, hb, v0: Math.min(av, hv), v1: Math.max(av, hv), b0: Math.min(ab, hb), b1: Math.max(ab, hb) }; E.sel = null;
+    if (LY.on) lyClose();
+    paintSel();
+  }
+  function extendRange(db, dv = 0) {
+    const r = E.range || (E.sel ? { av: E.sel.vi, ab: C.barOf(cur0()), hv: E.sel.vi, hb: C.barOf(cur0()) } : null); if (!r) return;
+    setRange(r.av, r.ab, r.hv + dv, r.hb + db);
+  }
+  const rngSpan = r => ({ s: C.barStart(r.b0), e: Math.min(C.barStart(r.b1 + 1), E.model.end ?? C.barStart(E.model.bars)) });
+  const rngVis = (r, edit) => { const out = []; for (let vi = r.v0; vi <= r.v1; vi++) { const v = voiceOf(vi); if (v && (!edit || v.editable)) out.push(vi); } return out; };
+  const curRange = () => E.range || (E.sel ? { v0: E.sel.vi, v1: E.sel.vi, b0: C.barOf(cur0()), b1: C.barOf(cur0()), av: E.sel.vi, ab: C.barOf(cur0()), hv: E.sel.vi, hb: C.barOf(cur0()) } : null);
+  function clearIn(v, s0, e0) { // [s0, e0) 비우기 — 앞에서 넘어오는 음은 s0에서 끊는다
+    v.notes.forEach(n => { if (n.s < s0 && n.s + n.d > s0) n.d = s0 - n.s; });
+    for (let i = v.notes.length - 1; i >= 0; i--) if (v.notes[i].s >= s0 && v.notes[i].s < e0) v.notes.splice(i, 1);
+  }
+  function copyRange(cut) {
+    const r = curRange(); if (!r) return opts.toast && opts.toast('먼저 마디의 음표를 눌러 골라요');
+    const { s: s0, e: e0 } = rngSpan(r);
+    CLIP = { len: e0 - s0, bars: r.b1 - r.b0 + 1, voices: rngVis(r, false).map(vi => { const v = voiceOf(vi); return { name: v.name, drum: !!v.drum, lyr: !!v.lyricsTarget, notes: v.notes.filter(n => n.p != null && n.s >= s0 && n.s < e0).map(n => { const c = JSON.parse(JSON.stringify(n)); delete c.id; delete c.ly; c.s = n.s - s0; c.d = Math.min(n.d, e0 - n.s); return c; }) }; }) };
+    if (cut) { const ed = rngVis(r, true); if (ed.length) commit(() => { ed.forEach(vi => clearIn(voiceOf(vi), s0, e0)); E.range = { ...r }; }); }
+    else if (!E.range) setRange(r.av, r.ab, r.hv, r.hb);
+    const nn = CLIP.voices.reduce((a, x) => a + x.notes.length, 0);
+    opts.toast && opts.toast(`${CLIP.bars}마디 · 보표 ${CLIP.voices.length}개 · 음 ${nn}개를 ${cut ? '잘라냈어요' : '복사했어요'} — 붙일 마디의 음표를 고르고 Ctrl+V`);
+  }
+  function pasteClip() {
+    if (!CLIP) return opts.toast && opts.toast('먼저 마디를 고르고 Ctrl+C로 복사해요');
+    const r = curRange(); if (!r) return opts.toast && opts.toast('붙일 마디의 음표를 눌러 골라요');
+    const s0 = C.barStart(r.b0), end = E.model.end ?? C.barStart(E.model.bars), e0 = Math.min(end, s0 + CLIP.len);
+    if (e0 <= s0) return opts.toast && opts.toast('붙일 자리가 없어요');
+    const vs = E.model.voices, pairs = []; let skip = 0;
+    CLIP.voices.forEach((cv, k) => { const vi = r.v0 + k, v = vs[vi]; if (!v || !v.editable || !!v.drum !== cv.drum) { skip++; return; } pairs.push({ v, cv }); });
+    if (!pairs.length) return opts.toast && opts.toast(CLIP.voices[0] && CLIP.voices[0].drum ? '드럼 마디는 드럼 보표에만 붙여요' : '이 보표에는 붙일 수 없어요(드럼·고칠 수 없는 파트)');
+    commit(() => {
+      pairs.forEach(({ v, cv }) => {
+        clearIn(v, s0, e0);
+        cv.notes.forEach(n => { const s1 = s0 + n.s; if (s1 >= e0) return; const m = JSON.parse(JSON.stringify(n)); m.s = s1; m.d = Math.max(1, Math.min(n.d, e0 - s1)); if (v.lyricsTarget) { m.id = C.uid(); m.lx = cv.lyr && n.lx ? n.lx : 'n'; } else delete m.lx; v.notes.push(m); });
+        v.notes.sort((a, b) => a.s - b.s);
+      });
+      const b1 = C.barOf(e0 - 1); E.range = { av: r.v0, ab: r.b0, hv: r.v0 + CLIP.voices.length - 1, hb: b1, v0: r.v0, v1: Math.min(vs.length - 1, r.v0 + CLIP.voices.length - 1), b0: r.b0, b1 }; E.sel = null;
+    });
+    const cutEnd = s0 + CLIP.len > end;
+    opts.toast && opts.toast(`${barName(r.b0)}부터 ${CLIP.bars}마디를 붙였어요${skip ? ` · 맞지 않는 보표 ${skip}개는 건너뜀` : ''}${cutEnd ? ' · 악보 끝을 넘는 부분은 덜었어요' : ''}${pairs.some(x => x.v.lyricsTarget) ? ' — 노래 보표는 가사 줄의 글자가 새 음표에 차례로 붙어요' : ''}`);
+  }
+  function clearRange() {
+    const r = E.range; if (!r) return; const ed = rngVis(r, true); if (!ed.length) return;
+    const { s: s0, e: e0 } = rngSpan(r); commit(() => { ed.forEach(vi => clearIn(voiceOf(vi), s0, e0)); });
+  }
+  function moveRange(kind, dir) { // 범위 안 음 옮기기: step 음계 한 칸(그 자리 조표대로) · oct 옥타브 · semi 반음
+    const r = E.range; if (!r) return; const { s: s0, e: e0 } = rngSpan(r);
+    const ed = rngVis(r, true).filter(vi => !voiceOf(vi).drum); if (!ed.length) return opts.toast && opts.toast('드럼은 높이를 바꾸지 않아요');
+    commit(() => { ed.forEach(vi => voiceOf(vi).notes.forEach(n => {
+      if (n.p == null || n.s < s0 || n.s >= e0) return;
+      let np = n.p;
+      if (kind === 'oct') np += 12 * dir; else if (kind === 'semi') np += dir;
+      else { const k = C.KEYS[keyHere(n.s)] || C.KEYS.C, sc = C.MAJOR.map(x => (k.tonic + x) % 12); np = n.p; do { np += dir; } while (!sc.includes(C.pc(np)) && Math.abs(np - n.p) < 3); }
+      np = Math.max(21, Math.min(108, np)); const dd = np - n.p; n.p = np; if (n.chord) n.chord = n.chord.map(x => x + dd);
+    })); });
+  }
+  function selectAll() { const vi = E.sel ? E.sel.vi : E.range ? E.range.v0 : 0; setRange(vi, minBar(), vi, maxBar()); }
+  function collapse(last) { // ←→: 범위를 풀고 첫·끝 음표로
+    const r = E.range; E.range = null; const { s: s0, e: e0 } = rngSpan(r);
+    const list = E.marks.filter(m => m.vi === r.v0 && !m.q.tiePrev && m.q.s >= s0 && m.q.s < e0).sort((a, b) => a.q.s - b.q.s);
+    const m = last ? list[list.length - 1] : list[0];
+    E.sel = m ? (m.q.p == null ? { vi: m.vi, s: m.q.s, d: m.q.d } : { vi: m.vi, ref: m.q.ref }) : null; paintSel();
+  }
+  function rangeKey(e) {
+    const code = e.code, go = f => { e.preventDefault(); f(); return true; };
+    if (e.key === 'Escape') return go(() => { E.range = null; paintSel(); });
+    if (e.shiftKey && e.altKey && e.key === 'ArrowUp') return go(() => extendRange(0, -1));
+    if (e.shiftKey && e.altKey && e.key === 'ArrowDown') return go(() => extendRange(0, 1));
+    if (e.shiftKey && (e.key === 'ArrowLeft' || code === 'BracketLeft')) return go(() => extendRange(-1));
+    if (e.shiftKey && (e.key === 'ArrowRight' || code === 'BracketRight')) return go(() => extendRange(1));
+    if (e.key === 'ArrowLeft') return go(() => collapse(false));
+    if (e.key === 'ArrowRight') return go(() => collapse(true));
+    if (e.key === 'ArrowUp') return go(() => moveRange(e.shiftKey ? 'oct' : 'step', 1));
+    if (e.key === 'ArrowDown') return go(() => moveRange(e.shiftKey ? 'oct' : 'step', -1));
+    if (e.key === '+' || code === 'NumpadAdd') return go(() => moveRange('semi', 1));
+    if (e.key === '-' || code === 'NumpadSubtract' || code === 'Minus') return go(() => moveRange('semi', -1));
+    if (e.key === 'Delete' || e.key === 'Backspace' || code === 'KeyR') return go(clearRange);
+    return false;
+  }
   function dot() { // . 점: 1.5배(점음표면 점을 뗀다)
     const s = E.sel; if (!s || !s.ref) return; const d = s.ref.d;
     if (d % 3 === 0 && [3, 6, 12].includes(d)) return setLen(d / 3 * 2);
@@ -336,6 +438,7 @@ export function createEditor(host, opts) {
     const R = [['이동', [['← →', '앞·뒤 음표(쉼표)'], ['[ ]', '앞·뒤 마디'], ['Home End', '처음·끝'], ['Alt+↑↓', '위·아래 보표(파트)'], ['Esc', '고르기 풀기']]],
       ['높이', [['↑ ↓', '음계 한 칸(조표대로)'], ['Shift+↑↓', '옥타브'], ['A~G', '음이름(조표대로, 가까운 옥타브)'], ['+ −', '반음 올림·내림'], ['N', '제자리표'], ['MIDI 건반', '누른 음으로']]],
       ['길이', [['3 4 5 6 7', '16분·8분·4분·2분·온음표 — 바꾸고 다음으로'], ['.', '점(한 번 더 누르면 뗌)'], ['= 또는 T', '붙임줄(뒤 같은 음과 하나로)'], ['Shift+T', '앞 음과 붙임줄'], ['Shift+3~7', '그 길이를 앞에 끼워 넣기(뒤는 밀림)']]],
+      ['마디 복사(선택 도구)', [['Shift+클릭 · Shift+←→', '마디 범위 고르기'], ['Shift+[ ]', '범위 한 마디씩 늘이기·줄이기'], ['Shift+Alt+↑↓', '위·아래 보표까지'], ['Ctrl+C · Ctrl+X · Ctrl+V', '복사 · 잘라내기 · 붙이기(6·8단계 서로)'], ['Ctrl+A', '그 보표 전체'], ['↑↓ · Shift+↑↓ · + −', '범위 전체를 음계·옥타브·반음'], ['Del', '범위 비우기'], ['← → · Esc', '범위 풀기']]],
       ['넣기·지우기', [['쉼표에서 A~G·↑↓', '지난 길이로 새 음'], ['Enter', '다음으로(쉼표면 새 음)'], ['Del · Backspace · R', '쉼표로'], ['Shift+Delete', '지우고 뒤 음들을 당김'], ['Ctrl+Z · Ctrl+Y', '되돌리기 · 다시 하기'], ['Space', '듣기'], ['L', '가사 입력']]]];
     box.innerHTML = `<div class="ed-kh-h"><b>⌨ 키보드로 음표 고치기</b><small>피날레 스피디 엔트리처럼 — 높이를 고르고, 길이 숫자를 누르면 다음 음표로 넘어가요</small><button type="button" data-e="keys" aria-label="닫기">✕</button></div><div class="ed-kh-g">` +
       R.map(([h, rows]) => `<div><h5>${h}</h5><dl>${rows.map(([k, t]) => `<dt>${k.split(' ').map(x => /[가-힣]|^·$/.test(x) ? `<span>${x}</span>` : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${t}</dd>`).join('')}</dl></div>`).join('') + '</div>';
@@ -358,6 +461,15 @@ export function createEditor(host, opts) {
     if (a === 'quant') return quantMenu(b);
     if (a === 'concert') { E.concert = !E.concert; try { localStorage.setItem('livescore-concert', E.concert ? '1' : '0'); } catch (x) { } render(); opts.toast && opts.toast(E.concert ? '실음 악보 — 모든 파트를 소리 나는 음으로' : '이조 악보 — 이조 악기는 기보음(연주자가 읽는 음)과 그 조표로'); return; }
     if (a === 'playall') { opts.onPlay && opts.onPlay(E.model.start ?? 0, b, E.speed); if (SND.isPlaying()) follow(); else endFollow(); return; }
+    if (a === 'copy') return copyRange(false);
+    if (a === 'paste') return pasteClip();
+    if (E.range) { // 마디 범위가 골라져 있으면 범위 전체에
+      if (a === 'up') return moveRange('semi', 1); if (a === 'down') return moveRange('semi', -1);
+      if (a === 'oup') return moveRange('oct', 1); if (a === 'odown') return moveRange('oct', -1);
+      if (a === 'del') return clearRange();
+      if (a === 'play') { opts.onPlay && opts.onPlay(C.barStart(E.range.b0), b, E.speed); if (SND.isPlaying()) follow(); else endFollow(); return; }
+      if (b.dataset.len) return;
+    }
     if (!E.sel && a !== 'play') return opts.toast && opts.toast('먼저 악보에서 음표를 눌러 골라요');
     if (a === 'up') pitch(1); if (a === 'down') pitch(-1);
     if (a === 'oup') pitch(12); if (a === 'odown') pitch(-12);
@@ -365,12 +477,21 @@ export function createEditor(host, opts) {
     if (a === 'play') { const at = E.sel ? C.barStart(C.barOf(E.sel.ref ? E.sel.ref.s : E.sel.s)) : 0; opts.onPlay && opts.onPlay(at, b, E.speed); if (SND.isPlaying()) follow(); else endFollow(); }
   });
   host.addEventListener('pointerdown', () => { active = api; });
+  scoreEl.addEventListener('pointerdown', e => { E.shift = e.shiftKey; }, true);
   function onKey(e) {
     if (active !== api || !host.offsetParent || e.target.closest('input,textarea,select')) return false;
     if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); redo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return true; }
     if (e.key === '?' && !E.sel) { e.preventDefault(); keyHelp(); return true; }
-    if (e.key === ' ') { e.preventDefault(); host.querySelector(E.sel ? '[data-e=play]' : '[data-e=playall]').click(); return true; }
+    if (e.key === ' ') { e.preventDefault(); host.querySelector(E.sel || E.range ? '[data-e=play]' : '[data-e=playall]').click(); return true; }
+    // 마디 복사·붙이기(Ctrl+C·X·V · Ctrl+A) — 한글 입력 중에도 되게 자판 자리(code)로
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (E.sel || E.range)) {
+      if (e.code === 'KeyC') { e.preventDefault(); copyRange(false); return true; }
+      if (e.code === 'KeyX') { e.preventDefault(); copyRange(true); return true; }
+      if (e.code === 'KeyV') { e.preventDefault(); pasteClip(); return true; }
+      if (e.code === 'KeyA') { e.preventDefault(); selectAll(); return true; }
+    }
+    if (E.range && !e.ctrlKey && !e.metaKey && rangeKey(e)) return true;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && E.view === 'page') { e.preventDefault(); printMenu(host.querySelector('.ed-prbtn')); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyL' && opts.lyric && lyVoice() >= 0) { e.preventDefault(); lyStart(); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyK' && opts.keyMap) { e.preventDefault(); keyMenu(host.querySelector('.ed-ksbtn')); return true; }
@@ -380,6 +501,10 @@ export function createEditor(host, opts) {
     if (e.ctrlKey || e.metaKey) return false; // 브라우저 단축키(탭 바꾸기 등)는 그대로
     const s = E.sel, v = voiceOf(s.vi), code = e.code, num = /^(Digit|Numpad)(\d)$/.exec(code), d = num ? +num[2] : null;
     const go = (f) => { e.preventDefault(); f(); return true; };
+    // 마디 범위 시작: Shift+←→ · Shift+[ ] · Shift+Alt+↑↓
+    if (e.shiftKey && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return go(() => extendRange(0, e.key === 'ArrowUp' ? -1 : 1));
+    if (e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || code === 'BracketLeft')) return go(() => extendRange(-1));
+    if (e.shiftKey && !e.altKey && (e.key === 'ArrowRight' || code === 'BracketRight')) return go(() => extendRange(1));
     // 이동
     if (e.key === 'ArrowUp' && e.altKey) return go(() => goVoice(-1));
     if (e.key === 'ArrowDown' && e.altKey) return go(() => goVoice(1));
@@ -796,6 +921,6 @@ export function createEditor(host, opts) {
     setTimeout(() => window.print(), 120);
   }
 
-  const api = { render, onKey, midiPitch, follow, setView, clear: () => { E.sel = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
+  const api = { render, onKey, midiPitch, follow, setView, clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
   return api;
 }

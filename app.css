@@ -340,6 +340,8 @@ main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:30px var(-
 .ed-score .abcjs-note,.ed-score .abcjs-rest{cursor:pointer}
 .ed-score .abcjs-note:hover path,.ed-score .abcjs-rest:hover path{fill:var(--brand-2)}
 .ed-score .ed-on path,.ed-score .ed-on{fill:var(--brand)!important;stroke:var(--brand)}
+.ed-score .ed-rng path,.ed-score .ed-rng{fill:var(--blue)!important;stroke:var(--blue)}
+.editor.has-rng .ed-dot{background:var(--blue);box-shadow:0 0 0 3px rgba(47,91,211,.15)}
 .ed-score{position:relative}
 .editor{min-width:0;max-width:100%}
 .ed-score.scrollview{width:100%!important;max-width:100%;overflow-x:auto;overflow-y:hidden;scroll-behavior:auto;padding-bottom:10px}
@@ -767,3 +769,12 @@ body.kara-open{overflow:hidden}
 .ed-kspop .ts-fitrow{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.45;margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:var(--gold-soft)}
 .ed-kspop .ts-fitrow input{margin-top:3px;flex:none}
 .ed-kspop .ts-fitrow b{font-weight:700}
+
+/* 음원 악보 보관함(v26) */
+.a2s-lib{margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.a2s-lib summary{cursor:pointer;padding:10px 14px;font-weight:700;font-size:13.5px}.a2s-lib summary small{font-weight:500;color:var(--mute)}
+.a2s-lib ul{list-style:none;margin:0;padding:0 10px 10px;display:grid;gap:6px}
+.a2s-lib li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--line-2);font-size:13px}
+.a2s-lib li b{font-size:13.5px}.a2s-lib li .meta{color:var(--mute);flex:1 1 260px}
+.a2s-lib li button{padding:5px 10px;border-radius:8px;border:1px solid var(--line);font-size:12.5px;font-weight:600;background:#fff}
+.a2s-lib li button.go{background:var(--brand);border-color:var(--brand);color:#fff}
