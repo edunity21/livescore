@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=24';
-import * as SND from './sound.js?v=24';
-import * as MIDI from './midi.js?v=24';
-import * as SC from './score.js?v=24';
-import * as HUM from './hum.js?v=24';
+import * as C from './core.js?v=25';
+import * as SND from './sound.js?v=25';
+import * as MIDI from './midi.js?v=25';
+import * as SC from './score.js?v=25';
+import * as HUM from './hum.js?v=25';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=24';
-import * as PLUS from './plus.js?v=24';
-import * as ORCH from './orch.js?v=24';
-import * as CAM from './cam.js?v=24';
-import * as A2S from './a2s.js?v=24';
-import * as A2Q from './a2q.js?v=24';
-import * as MXL from './mxl.js?v=24';
+import { createEditor, activeEditor } from './editor.js?v=25';
+import * as PLUS from './plus.js?v=25';
+import * as ORCH from './orch.js?v=25';
+import * as CAM from './cam.js?v=25';
+import * as A2S from './a2s.js?v=25';
+import * as A2Q from './a2q.js?v=25';
+import * as MXL from './mxl.js?v=25';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -998,6 +998,7 @@ function r6() {
   $('#tabAuto').hidden = U.tab !== 'auto'; $('#tabSuno').hidden = U.tab !== 'suno';
   versionsUI(); sunoUI();
   if (!U.edVer && U.tab === 'suno') U.edVer = (S.arr.versions.find(v => v.source === 'suno') || {}).id;
+  if (!U.edVer && songOn() && S.arr.versions.length) U.edVer = (chosen() || S.arr.versions[0]).id; // 5단계 악보를 기억해 두었다가 늘 펼쳐 둔다
   showEditor6();
 }
 $('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (!t) return; U.tab = t.dataset.tab; r6(); });
@@ -1069,7 +1070,9 @@ $('#genArr').onclick = () => {
   S.arr.versions = [...keep, ...made].sort((a, b) => a.id.localeCompare(b.id));
   if (S.arr.chosen && !S.arr.versions.some(v => v.id === S.arr.chosen)) S.arr.chosen = null;
   if (made.some(v => v.id === S.arr.chosen)) { S.arr.chosen = null; S.base = null; }
-  save(); versionsUI(); if (U.edVer && !S.arr.versions.some(v => v.id === U.edVer)) U.edVer = null; showEditor6();
+  save(); versionsUI(); if (U.edVer && !S.arr.versions.some(v => v.id === U.edVer)) U.edVer = null;
+  if (!U.edVer && songOn()) U.edVer = (chosen() || S.arr.versions[0] || {}).id || null; // 5단계 악보(가사)와 함께 바로 펼친다
+  showEditor6();
   toast(`편곡 ${made.length}가지를 만들었어요 — 끝까지 들어 보고 골라요`);
   $('#verWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
@@ -1435,24 +1438,87 @@ $('#sAudio').onchange = e => {
   U.audio[slot] = URL.createObjectURL(f); toast(`${slot} 칸에 수노 음원을 붙였어요 (이 기기에서만)`); versionsUI();
 };
 // 악보 편집(6단계)
+// 5단계 악보 불러오기(v25): 6단계 악보 편집의 노래 보표를 5단계 악보(내 선율 + 가사)로 — 같은 음표를 고치므로 4·5·8단계에도 그대로
+//  수노 편곡처럼 노래가 몇 마디 뒤에서 시작하는 편곡은 자리가 달라 보기만(고치려면 자동 편곡 칸에서)
+const songOn = () => !!(S.arr.edSong !== false && S.melody.length); // 기본으로 켬 — 5단계 악보를 기억해 두었다가 6단계 악보 편집에 늘 함께
+// 편곡 노래(자동 편곡의 노래 · 수노 노래)에 5단계 가사를 저절로(v25): 5단계 악보의 글자마다 가장 가까운 첫 박의 편곡 노래 음에 붙이고,
+//  그 글자 음 안에서 이어지는 음은 늘임(_) — 직접 친 글자(n.ly)가 먼저
+function autoLyrics(vocal, off = 0) {
+  if (!vocal || !vocal.length || !S.melody.length) return new Map();
+  const flow = C.lyricFlow(S.melody, S.lyrics).map, win = Math.max(2, (C.METER.beats && C.METER.beats[0]) || 4);
+  const syl = S.melody.filter(n => n.p != null).sort((a, b) => a.s - b.s).map(n => ({ s: n.s + off, e: n.s + n.d + off, m: flow.get(n.id) })).filter(x => x.m && x.m.kind === 'syl' && x.m.text);
+  const vs = vocal.filter(n => n.p != null).sort((a, b) => a.s - b.s), out = new Map(), hit = [];
+  vs.forEach(n => { if (!n.id) n.id = C.uid(); });
+  let j = 0;
+  syl.forEach(x => {
+    let best = -1, bd = 1e9;
+    for (let k = j; k < vs.length && vs[k].s <= x.s + win; k++) { const d = Math.abs(vs[k].s - x.s); if (d < bd) { bd = d; best = k; } }
+    if (best >= 0 && bd <= win) { out.set(vs[best].id, { text: x.m.text, kind: 'syl', hy: false }); hit.push({ k: best, e: x.e }); j = best + 1; }
+  });
+  hit.forEach((h, i) => { const nx = hit[i + 1] ? hit[i + 1].k : vs.length; for (let k = h.k + 1; k < nx && vs[k].s < h.e; k++) out.set(vs[k].id, { text: '', kind: 'ext' }); });
+  return out;
+}
+function vocalLyrics(v) {
+  const auto = autoLyrics(v.vocal, vOff(v)), man = noteLyrics(v.vocal);
+  if (man) man.map.forEach((x, id) => auto.set(id, x));
+  return auto.size ? { map: auto } : null;
+}
+const flowLy = n => { const m = C.lyricFlow(S.melody, S.lyrics).map.get(n.id); return !m ? '' : m.kind === 'ext' ? '_' : m.text || ''; };
+function songVoice(v, ch) {
+  const off = vOff(v), flow = C.lyricFlow(S.melody, S.lyrics);
+  if (!off) return { id: 'S', name: '노래(5단계 악보)', sub: 'Voc.', clef: 'treble', notes: S.melody, editable: true, inst: 'melody', lyricsTarget: true, song: true, chords: ch, lyrics: flow };
+  return { id: 'S', name: '노래(5단계 악보 · 보기)', sub: 'Voc.', clef: 'treble', notes: S.melody.map(n => ({ ...n, s: n.s + off })), editable: false, inst: 'melody', chords: ch, lyrics: flow, lockMsg: '이 편곡은 노래가 다른 마디에서 시작해요 — 5단계 악보는 자동 편곡 칸(A·B·C)에서 고쳐요' };
+}
 const ed6 = createEditor($('#ed6'), {
   model: () => {
     const v = S.arr.versions.find(x => x.id === U.edVer); if (!v) return null;
     const voices = [];
     const ch = v.chords ? v.chords.map(c => ({ s: c.s, name: c.name })) : null;
-    if (v.vocal && v.vocal.length) voices.push({ id: 'V', name: v.source === 'suno' ? '노래(수노)' : '노래(편곡)', sub: 'Voc.', clef: 'treble', notes: v.vocal, editable: true, inst: 'melody', lyricsTarget: true, chords: ch, lyrics: noteLyrics(v.vocal) });
+    const song = songOn();
+    if (song) voices.push(songVoice(v, ch));
+    if (v.vocal && v.vocal.length && !(song && v.source !== 'suno')) voices.push({ id: 'V', name: v.source === 'suno' ? '노래(수노)' : '노래(편곡)', sub: 'Voc.', clef: 'treble', notes: v.vocal, editable: true, inst: 'melody', lyricsTarget: true, chords: voices.length ? null : ch, lyrics: vocalLyrics(v) });
     v.parts.forEach((p, i) => voices.push(partVoice(p, i, true, !voices.length && i === 0 ? ch : null, ch)));
     const suno = v.source === 'suno';
-    return { tempo: v.bpm || S.tempo, key: v.key || S.key, bars: v.bars || totalBars(), perLine: LB() === 3 ? 3 : 4, voices, intro: suno ? 0 : v.intro || 0, sections: v.sections, ...(suno ? { pickup: 0 } : {}), start: suno ? 0 : -(v.intro ? v.intro * C.BAR : S.pickup || 0) };
+    const bars = Math.max(v.bars || totalBars(), song ? Math.ceil((C.barOf(Math.max(0, ...S.melody.map(n => n.s + n.d - 1))) + 1) + vOff(v) / C.BAR) : 0);
+    return { tempo: v.bpm || S.tempo, key: v.key || S.key, ...(song && !suno ? { minor: !!S.minor, keys: S.keys || [] } : {}), bars, perLine: LB() === 3 ? 3 : 4, voices, intro: suno ? 0 : v.intro || 0, sections: v.sections, ...(suno ? { pickup: 0 } : {}), start: suno ? 0 : -(v.intro ? v.intro * C.BAR : S.pickup || 0) };
   },
-  // 타이프 인 스코어: 편곡 노래 음표마다 글자(영어 붙임표 'hap-' · 늘임 '_')
-  lyric: { get: (v, n) => n.ly || '', set: (v, n, t) => { if (t) n.ly = t; else delete n.ly; }, hyphen: true },
+  // 타이프 인 스코어: 5단계 악보는 노랫말 줄과 글자 붙임을 함께(4·5단계와 같다), 편곡 노래는 음표마다 글자(영어 붙임표 'hap-' · 늘임 '_')
+  lyric: {
+    get: (v, n) => { if (v && v.song) return flowLy(n); if (n.ly) return n.ly; const m = v && v.lyrics && v.lyrics.map.get(n.id); return !m ? '' : m.kind === 'ext' ? '_' : m.text || ''; },
+    set: (v, n, t) => { if (v && v.song) return C.setNoteLyric(S.melody, S.lyrics, n.id, String(t || '').replace(/-$/, '')); if (t) n.ly = t; else delete n.ly; },
+    hyphen: true
+  },
+  state: { get: () => (songOn() ? S.lyrics : null), set: x => { if (x) S.lyrics = x; } },
   printTitle: () => S.title || '우리 노래',
   printHeader: () => { const v = S.arr.versions.find(x => x.id === U.edVer); return { credit: [S.group, v ? `${v.id} · ${v.name}` : ''].filter(Boolean).join(' · '), style: `${STYLE[S.arr.settings.genre] || 'Pop'}` }; },
-  onChange: () => { save(); versionsUI(); },
-  onPlay: (at, btn, sp = 1) => { const v = S.arr.versions.find(x => x.id === U.edVer); if (v) playWith(btn, verTracks(v, v.vocal), { from: at, tempo: (v.bpm || S.tempo) * sp }); },
+  onChange: () => { if (songOn()) { U.songDirty = true; $('#edRefit').hidden = false; } save(); versionsUI(); },
+  onPlay: (at, btn, sp = 1) => { const v = S.arr.versions.find(x => x.id === U.edVer); if (v) playWith(btn, verTracks(v, songOn() ? shiftN(S.melody, -vOff(v)) : v.vocal), { from: at, tempo: (v.bpm || S.tempo) * sp }); },
   toast, staffwidth: 1000,
 });
+// 6단계 ‘5단계 악보 불러오기’: 편곡이 없으면 자동 편곡을 먼저 만들고, 악보 편집의 노래 보표를 5단계 악보(선율·가사)로
+$('#loadSong5').onclick = () => {
+  if (!S.melody.length) return toast('5단계 악보가 아직 없어요 — 3·4단계에서 선율을 만들고 5단계에서 가사를 붙여요');
+  let made = false;
+  if (!S.arr.versions.length) { $('#genArr').onclick(); made = !!S.arr.versions.length; if (!made) return; }
+  S.arr.edSong = true;
+  const cur = S.arr.versions.find(x => x.id === U.edVer), ok = x => x && !vOff(x);
+  if (!ok(cur)) U.edVer = (ok(chosen()) ? chosen() : S.arr.versions.find(ok) || cur || chosen() || S.arr.versions[0]).id;
+  ed6.clear(); save(); showEditor6();
+  setTimeout(() => $('#edCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  const ly = S.lyrics.filter(l => l.text.trim()).length;
+  toast(`${made ? '편곡이 없어 자동 편곡 A·B·C를 먼저 만들고, ' : ''}5단계 악보(선율 ${S.melody.length}음 · 가사 ${ly}줄)를 ${U.edVer} 편곡 악보에 불러왔어요 — 음표·가사(L)를 고치면 4·5·8단계에도 그대로`);
+};
+$('#edSongSel').addEventListener('click', e => {
+  const b = e.target.closest('[data-song]'); if (!b) return;
+  S.arr.edSong = b.dataset.song === '1'; ed6.clear(); save(); showEditor6();
+});
+// 5단계 악보를 고친 뒤: 자동 편곡은 코드·반주를 고친 노래로 다시(직접 고른 코드는 그대로), 편곡 노래 보표도 새로
+$('#edRefit').onclick = () => {
+  const vs = S.arr.versions.filter(v => v.source === 'auto');
+  vs.forEach(v => { rebuildParts(v, S.melody); if (v.settings) v.vocal = C.styleVocal(S.melody, v.settings, v.variant, S.key); });
+  U.songDirty = false; $('#edRefit').hidden = true; ed6.clear(); save(); versionsUI(); showEditor6();
+  toast(vs.length ? `자동 편곡 ${vs.map(v => v.id).join('·')}의 코드·반주를 고친 노래에 다시 맞췄어요` : '다시 맞출 자동 편곡이 없어요 — 수노 편곡은 그대로 둬요');
+};
 // 파트 → 악보 성부(편성 정보 그대로)
 function partVoice(p, i, editable, chords = null, allCh = null) {
   return { id: 'P' + i, name: p.name, sub: p.sub, clef: p.clef, notes: p.notes, drum: isDrum(p), disp: p.disp, trans: p.trans, slash: p.slash, group: p.group, band: true, dyn: p.dyn, tech: p.tech, editable, inst: p.inst, chords: chords || (p.slash ? allCh : null), lockMsg: '수노 파트는 6단계 악보 편집에서 고쳐요' };
@@ -1470,6 +1536,14 @@ function showEditor6() {
   $('#etShift').hidden = v.source !== 'suno';
   keyCtl($('#etKey'), v.source === 'suno' ? v.key || S.key : S.key);
   $('#edPick').innerHTML = S.arr.versions.map(x => `<button type="button" data-edv="${x.id}" class="${x.id === v.id ? 'on' : ''}">${x.id}</button>`).join('');
+  const song = songOn();
+  $('#edSongSel').hidden = !S.melody.length;
+  $$('#edSongSel [data-song]').forEach(b => b.classList.toggle('on', (b.dataset.song === '1') === song));
+  $('#edRefit').hidden = !(song && U.songDirty);
+  $('#edSongNote').hidden = !song;
+  if (song) $('#edSongNote').innerHTML = vOff(v)
+    ? `<b>5단계 악보</b>를 맨 위 보표에 함께 보여 줘요. 이 편곡은 노래가 ${v.vstart + 1}마디부터라 보기만 돼요 — 고치려면 자동 편곡 칸(${S.arr.versions.filter(x => !vOff(x)).map(x => x.id).join('·') || 'A·B·C'})을 고르세요.`
+    : `맨 위 보표는 <b>5단계 악보</b>(내 선율 + 가사)예요. 음표를 고치거나 <b>가사 입력(L)</b>으로 글자를 바꾸면 4·5·8단계 악보에도 그대로 들어가요. 다 고쳤으면 <b>↻ 고친 노래에 편곡 다시 맞추기</b>.`;
   ed6.render();
 }
 // 악보 편집 도구 줄: 박 옮기기(수노) · 조옮김

@@ -266,6 +266,10 @@ main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:30px var(-
 .fixhow p{margin-top:4px;color:var(--ink-2)}
 
 /* 6 */
+.tab-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}.tab-row .tabs{margin-bottom:0}
+.load5{font-weight:700}.load5 small{font-weight:500;color:var(--mute);margin-left:4px}
+.ed-heads{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ed-song-note{margin:4px 0 0;padding:8px 12px;border-radius:10px;background:var(--gold-soft);font-size:13px;line-height:1.5}
 .tabs{display:inline-flex;gap:4px;margin-bottom:14px;background:#E8E4DD;border-radius:13px;padding:4px}
 .tabs button{padding:9px 18px;font-weight:700;font-size:14.5px;border-radius:10px;color:var(--mute);transition:background .15s,box-shadow .15s}
 .tabs button small{margin-left:5px}
