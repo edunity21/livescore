@@ -320,6 +320,21 @@ export function toPieces(notes, totalUnits, start = 0) {
   return pieces;
 }
 
+// 코드가 바뀌는 자리에서 음표·쉼표를 나눈다(음표는 붙임줄) — 온쉼표·점2분음표 가운데서 바뀌는 코드 기호도 그 박에 적으려고
+export function cutPieces(pieces, cuts) {
+  const cs = [...new Set(cuts)].sort((a, b) => a - b);
+  if (!cs.length) return pieces;
+  const out = [];
+  for (const q of pieces) {
+    const inside = cs.filter(c => c > q.s && c < q.s + q.d);
+    if (!inside.length) { out.push(q); continue; }
+    const pts = [q.s, ...inside, q.s + q.d], subs = [];
+    for (let i = 0; i < pts.length - 1; i++) splitDur(pts[i], pts[i + 1] - pts[i], q.p == null).forEach(r => subs.push(r));
+    subs.forEach((r, i) => out.push(q.p == null ? { ...q, s: r.s, d: r.d } : { ...q, s: r.s, d: r.d, tiePrev: i === 0 ? q.tiePrev : true, tieNext: i === subs.length - 1 ? q.tieNext : true }));
+  }
+  return out;
+}
+
 // ── 가사 흐름(줄 = lineBars마디 — 4/4는 2마디) ──
 // 반환: Map(note.id → {text, kind:'syl'|'ext'|'none'}), 줄별 점검
 export function lineStart(li, lb = METER.lineBars) { return (BARMAP.list.length ? barStart(li * lb) : li * BAR * lb) - METER.pickup; }
@@ -561,8 +576,33 @@ export function chordName(ch, key) {
   }
   return out;
 }
+// 화성 분석(로마 숫자): 도수 + 자리바꿈 숫자(6 · 6/4 · 6/5 · 4/3 · 4/2) — 부속화음은 V6/5/V처럼
+export function romanOf(c) {
+  const d = c.deg || (chordDeg(c) || {}).name || '';
+  if (!d || /^(N6|It\+6|Fr\+6|Ger\+6)$/.test(d) || c.b == null || pc(c.b) === pc(c.r)) return d;
+  const Q = QUAL[c.q] || QUAL[''], at = Q.iv.findIndex(i => pc(c.r + i) === pc(c.b)), sev = Q.iv.length > 3;
+  const fig = at === 1 ? (sev ? '6/5' : '6') : at === 2 ? (sev ? '4/3' : '6/4') : at === 3 ? '4/2' : '';
+  if (!fig) return d;
+  const [head, ...to] = d.split('/');
+  return (sev ? head.replace(/maj7$/, 'M').replace(/7$/, '') : head) + fig + (to.length ? '/' + to.join('/') : '');
+}
+// 화성 분석 줄: [{s, t}] — 곡 처음과 조가 바뀌는 자리에는 조 이름(C: · a: · G:)을 앞에 붙인다
+export function analysisOf(chords, key, minor = false) {
+  const lab = (k, mi) => { const id = KEYS[k] ? k : 'C', t = mi ? (MINOR[id] || MINOR.C)[1].replace(/m$/, '') : id; const L = t.replace(/#/g, '♯').replace(/^(.)b/, '$1♭'); return mi ? L[0].toLowerCase() + L.slice(1) : L; };
+  let last = null;
+  return (chords || []).filter(Boolean).slice().sort((a, b) => a.s - b.s).map(c => {
+    const k = c.k || key, mi = c.mi ? true : c.k ? false : !!minor, id = k + (mi ? 'm' : '');
+    const t = romanOf(c), pre = id !== last ? lab(k, mi) + ': ' : '';
+    last = id; return { s: c.s, t: pre + t };
+  }).filter(x => x.t.trim());
+}
 // 응용화성 진행 점수(앞 화음 a → 다음 화음 b, 같은 조 안에서)
 const FN = { T: { T: .45, S: 1, D: .8 }, S: { T: .7, S: .4, D: 1.6 }, D: { T: 2, S: -.7, D: .3 } };
+// 화성 엔진 판(eng): 1 = 처음 판(이미 만든 편곡은 그대로 다시 나오게) · 2 = 2026-11-29 판
+//  wk 둘째·넷째 박 세기(낮을수록 여린 박) · rub 화음음 반음 위에서 오래 울리는 음 벌점 · acc 센박에 오래 머무는 비화성음 벌점
+//  fit 선율 맞춤 비중 · flex 반 마디에서 화음을 그대로 두는 덤 · xr 반음계 음과 화음음의 거짓 관계 벌점 · thru 셋째 박 강세 경과음 봐주기
+const ENG = { 1: { wk: 1.15, rub: 0, acc: 0, fit: 1.15, flex: 0, xr: 0, thru: 0 }, 2: { wk: .95, rub: .45, acc: .3, fit: 1.5, flex: 2.5, xr: .6, thru: 1 } };
+export const ENGINE = 2;
 // 단조 진행(자연·화성단음계): VI–iv–ii°–V–i, III–VI, VII(→III) …
 function minorBase(a, b) {
   if (!a.mi || !b.mi || a.fn === 'A' || a.n6 || a.a6) return null;
@@ -613,7 +653,9 @@ export function harmonize(melody, bars, key, opts = {}) {
   const pool0 = DEG.filter(d => d.g <= maxG && (d.g > 0 || !base || base.includes(d.name) || d.c7 || d.name === 'vii°') && (maxG > 0 || !d.c7 || d.name === 'V7'));
   const poolM = DEG_MIN.filter(d => d.g <= maxG && (maxG > 0 || !d.c7 || d.name === 'V7'));
   const minor0 = opts.minor ?? KEYMAP.minor; // 곡 처음이 나란한 단조인지
-  const per = [1, 2, 4].includes(+opts.perBar) ? +opts.perBar : 1;
+  const HP = ENG[opts.eng >= 2 ? 2 : 1];
+  const flex = opts.perBar === 'flex' && HP.flex > 0; // 마디마다 1개를 바탕으로, 한 화음으로 노래 음을 다 받지 못하는 마디(특히 종지)만 반 마디씩 나눈다
+  const per = flex ? 2 : [1, 2, 4].includes(+opts.perBar) ? +opts.perBar : 1;
   const cut = per === 1 ? [0] : per === 2 ? (is44() ? [0, 8] : METER.groups.length > 1 ? groupStarts() : beatStarts().filter((_, i, a) => i === 0 || i === a.length - 1)) : beatStarts();
   const SEG = [];
   if (BARMAP.list.length) for (let b = 0; b < bars; b++) useMeter(meterAtBar(b), () => { const ct = per === 1 ? [0] : per === 2 ? (is44() ? [0, 8] : METER.groups.length > 1 ? groupStarts() : beatStarts().filter((_, i, a) => i === 0 || i === a.length - 1)) : beatStarts(); const a = barStart(b), L = barLen(b); ct.forEach((c, i) => SEG.push([a + c, (ct[i + 1] ?? L) - c])); });
@@ -643,7 +685,7 @@ export function harmonize(melody, bars, key, opts = {}) {
     let sc = 0;
     for (const { n, pv, nx } of nb) {
       const ov = Math.min(b, n.s + n.d) - Math.max(a, n.s); if (ov <= 0) continue;
-      const head = n.s >= a, strong = head && n.s === a ? 1.6 : head && (is44() ? (n.s - a) % 4 === 0 : metWeight(n.s) >= .55) ? 1.15 : .8;
+      const head = n.s >= a, mw = head ? metWeight(n.s) : 0, strong = head && n.s === a && (!flex || mw >= 1) ? 1.6 : mw >= .8 ? 1.15 : mw >= .55 ? HP.wk : .8; // 4/4: 셋째 박은 센박, 둘째·넷째 박은 여린 박
       const w = ov * strong, x = pc(n.p), chrom = !scale.includes(x);
       const ti = tones.indexOf(x);
       if (ti === 0) sc += 1.25 * w; else if (ti > 0) sc += (ti === 3 ? .85 : 1) * w * (chrom ? 1.5 : 1);
@@ -651,12 +693,16 @@ export function harmonize(melody, bars, key, opts = {}) {
         const step = q => q && Math.abs(q.p - n.p) <= 2 && Math.abs(q.p - n.p) > 0;
         const passing = step(pv) && step(nx), neigh = step(nx) || step(pv);
         const resolvesDown = nx && n.p - nx.p > 0 && n.p - nx.p <= 2 && tones.includes(pc(nx.p)); // 앞꾸밈음·걸림음
+        const rub = tones.some(y => pc(x - y) === 1) && ov >= 4; // 화음음 바로 반음 위에서 1박 넘게 울리면(♭9) 부딪힌다
+        const through = passing && Math.sign(n.p - pv.p) === Math.sign(nx.p - n.p); // 같은 방향으로 지나가는 경과음
+        if (HP.xr && chrom && ov >= 3 && tones.some(y => Math.abs(pc(x - y + 6) - 6) === 1)) sc -= HP.xr * w; // 반음계 음이 화음음과 반음으로 맞서면(F♯ 위에 F 화음) 거짓 관계
         if (strong < 1.1 && n.d <= 4 && (passing || neigh)) sc -= (chrom ? .35 : .12) * w;
-        else if (strong >= 1.1 && resolvesDown && n.d <= 6) sc -= (chrom ? .55 : .3) * w;
-        else sc -= (chrom ? 1.3 : .55) * w;
+        else if (HP.thru && strong <= 1.15 && n.d <= 4 && through) sc -= (chrom ? .45 : .2) * w; // 셋째 박의 강세 경과음
+        else if (strong >= 1.1 && resolvesDown && n.d <= 6) sc -= (chrom ? .55 : .3) * w + (rub && n.d > 4 ? HP.rub * w : 0);
+        else sc -= (chrom ? 1.3 : .55) * w + (rub ? HP.rub * w : 0) + (strong >= 1.15 && n.d >= 4 ? HP.acc * w : 0);
       }
     }
-    return sc / (BAR / 4) * 1.15 * (per === 4 ? 1.5 : 1);
+    return sc / (BAR / 4) * HP.fit * (per === 4 ? 1.5 : 1);
   };
   const prior = ch => GPEN[ch.g] * (per === 4 ? .6 : 1) + (ch.c7 ? (ch.name === 'V7' ? .05 : jazz ? .12 : ch.g ? .15 : .35) : 0) + (ch.q === 'aug' ? .4 : 0);
   // 가설(조마다 화음 묶음) — 뿌리는 원래 조 기준 r로 바꿔 둔다
@@ -679,7 +725,7 @@ export function harmonize(melody, bars, key, opts = {}) {
   let best = cand[0].map(ch => ({ s: fit(ch, 0, ch.kk) - prior(ch) + (ch.name === (ch.mi ? 'i' : 'I') ? 3 : ch.fn === 'T' ? .3 : -1.2) + sd(ch, 0), path: [ch] }));
   for (let i = 1; i < segs; i++) {
     best = cand[i].map(ch => {
-      let top = null;
+      let top = null; const inst = ((opts.bias || {})[ch.name] || 0) + sd(ch, i) - prior(ch);
       for (const b of best) {
         const prev = b.path[b.path.length - 1];
         let tr;
@@ -689,10 +735,12 @@ export function harmonize(melody, bars, key, opts = {}) {
           tr = piv ? progScore(piv, ch) + (piv.g === 0 && prev.g === 0 ? .6 : 0) : .2;
         }
         let s = b.s + tr * (opts.flow || 1) / (per === 4 && i % perN ? 3 : 1);
-        if (prev.name === ch.name && prev.kk === ch.kk && per > 1 && i % perN) s += per === 4 ? 1.1 : .8; // 마디 안에서 바꿈은 아껴서
+        const stay = prev.name === ch.name && prev.kk === ch.kk && per > 1 && i % perN;
+        if (stay) s += flex ? HP.flex : per === 4 ? 1.1 : .8; // 마디 안에서 바꿈은 아껴서
+        if (flex && !stay) s += i % perN ? Math.min(0, inst) : inst; // 나눠 쓰는 마디: 화음마다 붙는 덤·벌점은 새 화음이 나올 때 한 번만(마디 가운데서 바꾸는 덤은 없다)
         if (!top || s > top.s) top = { s, path: b.path };
       }
-      const s = top.s + fit(ch, i, ch.kk) - prior(ch) + cad(ch, i) + ((opts.bias || {})[ch.name] || 0) + sd(ch, i);
+      const s = flex ? top.s + fit(ch, i, ch.kk) + cad(ch, i) : top.s + fit(ch, i, ch.kk) - prior(ch) + cad(ch, i) + ((opts.bias || {})[ch.name] || 0) + sd(ch, i);
       return { s, path: [...top.path, ch] };
     });
   }
@@ -852,8 +900,9 @@ function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
   const { genre = 'pop', mood = 'bright', inst = ['drums', 'bass', 'keys', 'guitar'] } = settings;
   const pools = [['I', 'IV', 'V', 'vi'], ['I', 'ii', 'iii', 'IV', 'V', 'vi'], ['I', 'ii', 'IV', 'V', 'vi']];
   const biases = [{ I: .3, IV: .3, V: .3 }, { vi: 1.6, ii: 1.3, iii: 1.1, I: -.4 }, { IV: .4, vi: .5 }];
-  const per = settings.perBar && settings.perBar !== 'auto' ? +settings.perBar : variant === 2 ? 2 : 1;
-  let chords = harmonize(melody, bars, key, { pool: pools[variant % 3], range: settings.range || 'all', perBar: per, seed: variant + 1, flow: variant === 1 ? .6 : 1.1, bias: biases[variant % 3], lines, genre, keys: settings.keys });
+  const eng = settings.eng || 1; // 2판부터: '편곡마다 다르게'의 A·B는 마디마다 1개를 바탕으로 필요한 마디만 반씩 나눈다
+  const per = settings.perBar && settings.perBar !== 'auto' ? +settings.perBar : variant === 2 ? 2 : eng >= 2 ? 'flex' : 1;
+  let chords = harmonize(melody, bars, key, { pool: pools[variant % 3], range: settings.range || 'all', perBar: per, seed: variant + 1, flow: variant === 1 ? .6 : 1.1, bias: biases[variant % 3], lines, genre, keys: settings.keys, eng });
   if (fixed && fixed.length) { // 학생이 고른 코드로 바꾸기(나누고 합친 자리 그대로) — 고르지 않은 자리만 새로 붙인 화음으로 채운다
     const fx = fixed.filter(f => f.s >= 0 && f.s < barStart(bars)).map(f => makeChord(f.r, f.q, f.s, Math.min(f.d, barStart(bars) - f.s), key, f));
     const cover = (a, b) => fx.some(f => f.s < b && a < f.s + f.d);
