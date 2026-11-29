@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=27';
-import * as SND from './sound.js?v=27';
-import * as MIDI from './midi.js?v=27';
-import * as SC from './score.js?v=27';
-import * as HUM from './hum.js?v=27';
+import * as C from './core.js?v=28';
+import * as SND from './sound.js?v=28';
+import * as MIDI from './midi.js?v=28';
+import * as SC from './score.js?v=28';
+import * as HUM from './hum.js?v=28';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=27';
-import * as PLUS from './plus.js?v=27';
-import * as ORCH from './orch.js?v=27';
-import * as CAM from './cam.js?v=27';
-import * as A2S from './a2s.js?v=27';
-import * as A2Q from './a2q.js?v=27';
-import * as MXL from './mxl.js?v=27';
+import { createEditor, activeEditor } from './editor.js?v=28';
+import * as PLUS from './plus.js?v=28';
+import * as ORCH from './orch.js?v=28';
+import * as CAM from './cam.js?v=28';
+import * as A2S from './a2s.js?v=28';
+import * as A2Q from './a2q.js?v=28';
+import * as MXL from './mxl.js?v=28';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1605,7 +1605,8 @@ function syncFind(v) {
   const cand = [];
   if (voc.length >= 8) {
     const at = new Map(); voc.forEach(n => { for (let k = -1; k <= 1; k++) { const key = n.s + k; if (!at.has(key)) at.set(key, []); at.get(key).push(C.pc(n.p)); } });
-    for (let o = -B; o <= maxBar * B; o++) { let h = 0; mel.forEach(n => { const ps = at.get(n.s + o); if (ps && ps.includes(C.pc(n.p))) h += W(n); }); cand.push({ o, v: h / tot }); }
+    const st = Math.max(2, (C.METER.beats && C.METER.beats[0]) || 4); // 박 단위로만 — 반주 리듬이 박에서 어긋나지 않게(v28)
+    for (let o = -B; o <= maxBar * B; o += st) { let h = 0; mel.forEach(n => { const ps = at.get(n.s + o); if (ps && ps.includes(C.pc(n.p))) h += W(n); }); cand.push({ o, v: h / tot }); }
   } else {
     const src = sunoPitched({ ...v, vocal: [] }), end = (maxBar + 2) * B, pcs = Array.from({ length: end + B * 2 }, () => 0);
     src.forEach(n => { for (let u = Math.max(0, n.s); u < Math.min(end + B * 2, n.s + n.d); u++) pcs[u] |= 1 << C.pc(n.p); });
@@ -1623,14 +1624,22 @@ function nudgeVer(v, d) { // 수노 편곡 전체를 d칸 옮김 — 0보다 앞
   v.vocal = mv(v.vocal); if (v.src) Object.keys(v.src).forEach(k => { v.src[k] = mv(v.src[k]); });
   v.parts.forEach(p => { p.notes = mv(p.notes); p.dyn = (p.dyn || []).map(x => ({ ...x, s: x.s + dd })); p.tech = (p.tech || []).map(x => ({ ...x, s: x.s + dd })); });
   if (v.chords) v.chords = mv(v.chords);
-  v.vstart = (v.vstart || 0) + add;
+  v.vstart = (v.vstart || 0) + add; v.nudge = (v.nudge || 0) + dd;
   const end = Math.max(0, ...all().map(n => n.s + n.d)); v.bars = Math.min(200, Math.max(2, Math.ceil(end / C.BAR)));
+}
+// 박 격자 되살리기(v28): 수노 반주 음의 첫 자리가 8분·박 격자에서 몇 칸 밀려 있으면(앞서 칸 단위로 옮긴 경우) 격자로 되돌린다
+function gridFix(v) {
+  const ns = v.parts.flatMap(p => p.notes).filter(n => n.s >= 0); if (ns.length < 16) return 0;
+  const fit = d => ns.reduce((a, n) => { const u = n.s + d; return a + (u % 4 === 0 ? 1 : u % 2 === 0 ? .6 : 0); }, 0) / ns.length;
+  const f0 = fit(0); let best = 0, bf = f0; for (const d of [-1, 1, -2, 2, -3, 3]) { const f = fit(d); if (f > bf + .02) { bf = f; best = d; } }
+  if (!best || bf - f0 < .25) return 0;
+  nudgeVer(v, best); return best;
 }
 function syncApply(v, o) { // 노래 0자리를 수노 o칸에: 노래 시작 마디 = o를 마디로 반올림, 나머지 칸은 편곡을 옮겨 맞춤
   const B = C.BAR, k = Math.round(o / B), r = o - k * B;
   const before = v.vstart || 0; if (r) nudgeVer(v, -r); const add = (v.vstart || 0) - before; // 앞에 더한 마디
   if (k + add < 0) { nudgeVer(v, -(k + add) * B); v.vstart = 0; } else v.vstart = k + add;
-  v.synced = 1;
+  v.synced = 2;
 }
 function syncUI() {
   const v = chosen(), sv = S.arr.versions.find(x => x.id === U.edVer);
@@ -1639,9 +1648,10 @@ function syncUI() {
   put($('#etSync8'), v); put($('#etSync6'), sv);
 }
 function syncAuto(v, quiet) {
+  const gf = gridFix(v);
   const f = syncFind(v); if (!f) { if (!quiet) toast('맞출 노래 음이 부족해요'); return false; }
   const gain = f.best.v - f.cur.v;
-  if (f.best.o === f.cur.o || (quiet && (gain < .12 || f.best.v < .45))) { v.synced = 1; if (!quiet) toast(`지금 자리가 가장 잘 맞아요 — 원곡 ${(v.vstart || 0) + 1}마디부터(어울림 ${Math.round(f.cur.v * 100)}%)`); return false; }
+  if (f.best.o === f.cur.o || (quiet && (gain < .12 || f.best.v < .45))) { v.synced = 2; if (gf && quiet) toast('수노 반주가 박에서 조금 밀려 있어 박 격자로 되돌렸어요'); if (!quiet) toast(`지금 자리가 가장 잘 맞아요 — 원곡 ${(v.vstart || 0) + 1}마디부터(어울림 ${Math.round(f.cur.v * 100)}%)`); return false; }
   const was = (v.vstart || 0) + 1; syncApply(v, f.best.o);
   toast(`노래와 반주가 맞게 ${f.mode === 'vocal' ? '수노 노래와 견줘' : '반주 화음과 견줘'} 노래를 원곡 ${(v.vstart || 0) + 1}마디부터로 맞췄어요(전 ${was}마디 · 어울림 ${Math.round(f.cur.v * 100)}% → ${Math.round(f.best.v * 100)}%) — ◀ ▶로 고칠 수 있어요`);
   return true;
@@ -1650,7 +1660,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('.et-sync [data-vs]'); if (!b) return;
   const v = S.arr.versions.find(x => x.id === b.dataset.v); if (!v) return;
   if (b.dataset.vs === 'auto') syncAuto(v, false);
-  else { const n = (v.vstart || 0) + +b.dataset.vs; if (n < 0) return toast('노래가 원곡 1마디보다 앞에 올 수는 없어요'); v.vstart = n; v.synced = 1; toast(`노래가 원곡 ${n + 1}마디부터 들어와요 — 전주 ${Math.min(8, n)}마디`); }
+  else { const n = (v.vstart || 0) + +b.dataset.vs; if (n < 0) return toast('노래가 원곡 1마디보다 앞에 올 수는 없어요'); v.vstart = n; v.synced = 1; toast(`노래가 원곡 ${n + 1}마디부터 들어와요 — 전주 ${Math.min(8, n)}마디`); v.synced = 2; }
   save(); refresh();
 });
 const alignedVocal = v => shiftN(v.vocal || [], vOff(v));
@@ -1882,7 +1892,7 @@ const ed8 = createEditor($('#ed8'), {
 const info8 = () => `${scoreBars()}마디 · 가사 · 코드 · 파트 ${fullVoices(S.melody).voices.length} · 음표를 눌러 바로 고쳐요`;
 function r8() {
   fitBars();
-  { const v = chosen(); if (v && v.source === 'suno' && !v.synced && S.melody.length) { if (syncAuto(v, true)) save(); else v.synced = 1; } } // 노래·반주 어긋남을 한 번 살펴 맞춘다
+  { const v = chosen(); if (v && v.source === 'suno' && v.synced !== 2 && S.melody.length) { syncAuto(v, true); v.synced = 2; save(); } } // 노래·반주 어긋남을 한 번 살펴 맞춘다(v28: 박 격자도) // 노래·반주 어긋남을 한 번 살펴 맞춘다
   syncUI();
   ed8.render(); keyCtl($('#etKey8'), S.key);
   $('#scoreInfo').textContent = info8(); $('#h8score').textContent = isOrch() ? '관현악 총보' : chosen() ? '밴드 총보' : '노래 악보';
