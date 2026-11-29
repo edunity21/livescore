@@ -1,5 +1,5 @@
 // LIVE SCORE · 소리 — 내장 신시사이저, 메트로놈, 재생, WAV 만들기 (인터넷 음원 없이)
-import { BAR } from './core.js?v=26';
+import { BAR } from './core.js?v=27';
 
 let ctx = null, master = null;
 export function audio() {
@@ -195,11 +195,15 @@ export function soundOf(id) { return INST_SOUND[id] || 'keys'; }
 const DRUMP = { kick: 36, snare: 38, hat: 42, crash: 49, ride: 51, tom: 45, tamb: 54 };
 
 // 재생할 음을 시작 순서대로 한 줄로
+// 셈여림(v27): 음표에 적은 셈여림은 다음 셈여림까지 그 세기로 — 적은 곳이 없으면 그대로
+const DYN_V = { pp: .42, p: .58, mp: .78, mf: 1, f: 1.22, ff: 1.42 };
 function flatten(tracks, from, to) {
   const ev = [];
   for (const tr of tracks) {
-    const vol = tr.vol ?? .8;
-    for (const n of tr.notes) { if (n.p == null || n.s < from || n.s >= to) continue; ev.push({ tr, n, vol }); }
+    const vol = tr.vol ?? .8, dyn = tr.notes.some(n => n.dy);
+    let lv = 1;
+    const ns = dyn ? [...tr.notes].sort((a, b) => a.s - b.s) : tr.notes;
+    for (const n of ns) { if (dyn && n.dy && DYN_V[n.dy]) lv = DYN_V[n.dy]; if (n.p == null || n.s < from || n.s >= to) continue; ev.push({ tr, n, vol: vol * lv }); }
   }
   return ev.sort((a, b) => a.n.s - b.n.s);
 }
@@ -208,9 +212,13 @@ function playOne(c, out, e, tempo, t0, from, to, clip = true, warp = null) {
   const len = clip ? Math.min(n.d, to - n.s) : n.d;
   // warp(칸 → 초): 박 지도대로 칠 때(음원으로 악보 만들기에서 원곡과 함께 — 루바토를 따라간다)
   const t = warp ? t0 + warp(n.s) - warp(from) : t0 + (n.s - from) * u;
-  const d = (warp ? warp(n.s + len) - warp(n.s) : len * u) * (tr.inst === 'voice' ? .96 : .92);
-  if (tr.inst === 'drum') (n.kit || [n.k || 'x']).forEach(k => drum(c, out, DRUMP[k] ?? n.p, t, vol));
-  else (n.chord || [n.p]).forEach(p => voice(c, out, tr.inst, p, t, d, vol));
+  // 아티큘레이션(v27): 스타카토 짧게 · 테누토 끝까지 · 악센트·마르카토 세게(마르카토는 조금 짧게) · 늘임표 길게
+  const art = n.art || [];
+  const lenK = art.includes('stacc') ? .45 : art.includes('marc') ? .72 : art.includes('ten') ? 1.02 : art.includes('ferm') ? 1.6 : 1;
+  const v1 = vol * (art.includes('marc') ? 1.45 : art.includes('acc') ? 1.32 : 1);
+  const d = (warp ? warp(n.s + len) - warp(n.s) : len * u) * (tr.inst === 'voice' ? .96 : .92) * lenK;
+  if (tr.inst === 'drum') (n.kit || [n.k || 'x']).forEach(k => drum(c, out, DRUMP[k] ?? n.p, t, v1));
+  else (n.chord || [n.p]).forEach(p => voice(c, out, tr.inst, p, t, d, v1));
   return t + d;
 }
 export function schedule(c, out, tracks, tempo, t0, from = 0, to = Infinity, clip = true) {

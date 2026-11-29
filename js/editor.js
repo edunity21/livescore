@@ -1,10 +1,14 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=26';
-import * as SC from './score.js?v=26';
-import * as SND from './sound.js?v=26';
+import * as C from './core.js?v=27';
+import * as SC from './score.js?v=27';
+import * as SND from './sound.js?v=27';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
+// 표시(v27): 아티큘레이션 · 셈여림 · 헤어핀 · 이음줄 — 음표에 n.art[] · n.dy · n.hp/n.hpE · n.slS/n.slE 로 적는다
+const ARTS = [['stacc', '스타카토', '·', 'S'], ['acc', '악센트', '>', 'A'], ['ten', '테누토', '−', 'T'], ['marc', '마르카토', '^', 'M'], ['ferm', '늘임표', '𝄐', 'F']];
+const DYNS = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
+const ART_NAME = Object.fromEntries(ARTS.map(a => [a[0], a[1]]));
 let active = null;
 export const activeEditor = () => active;
 // 마디 복사 클립보드(v26) — 편집기끼리 함께 쓴다(8단계에서 복사해 6단계에 붙이기)
@@ -26,7 +30,7 @@ export function createEditor(host, opts) {
         <div class="ed-grp ed-speed" role="group" aria-label="재생 빠르기"><button type="button" data-sp="-1" title="느리게">−</button><b class="ed-spv" title="재생 빠르기(악보의 빠르기는 그대로)">100%</b><button type="button" data-sp="1" title="빠르게">＋</button></div>
         <div class="ed-grp ed-lygrp" hidden><button type="button" data-e="lyric" class="ed-lybtn" title="가사 입력 (L) — 음표를 누르고 글자를 친 뒤 띄어쓰기로 다음 음표">가사 입력</button></div>
         <div class="ed-grp ed-view" role="group" aria-label="악보 보기"><button type="button" data-view="page">페이지 보기</button><button type="button" data-view="scroll">스크롤 보기</button></div>
-        <div class="ed-grp ed-kgrp"><button type="button" data-e="quant" class="ed-qbtn" title="퀀타이즈(다시 기보) — 노래·파트의 음 자리와 길이를 박에 맞춰 정리 (Q)">퀀타이즈</button><button type="button" data-e="keysig" class="ed-ksbtn" title="조표 바꾸기 — 고른 마디부터 전조·변조 (K)">조표</button><button type="button" data-e="timesig" class="ed-tsbtn" title="박자표 바꾸기 — 고른 마디부터·그 마디만 변박자 (M)">박자표</button><button type="button" data-e="concert" class="ed-cpbtn" hidden title="이조 악기를 기보음(연주자가 읽는 음)으로 볼지, 실음으로 볼지">이조 악보</button></div>
+        <div class="ed-grp ed-kgrp"><button type="button" data-e="marks" class="ed-mkbtn" title="표시 — 아티큘레이션(스타카토·악센트·테누토·마르카토·늘임표) · 셈여림 · 크레센도·디크레센도 · 이음줄 (X)">표시</button><button type="button" data-e="quant" class="ed-qbtn" title="퀀타이즈(다시 기보) — 노래·파트의 음 자리와 길이를 박에 맞춰 정리 (Q)">퀀타이즈</button><button type="button" data-e="keysig" class="ed-ksbtn" title="조표 바꾸기 — 고른 마디부터 전조·변조 (K)">조표</button><button type="button" data-e="timesig" class="ed-tsbtn" title="박자표 바꾸기 — 고른 마디부터·그 마디만 변박자 (M)">박자표</button><button type="button" data-e="concert" class="ed-cpbtn" hidden title="이조 악기를 기보음(연주자가 읽는 음)으로 볼지, 실음으로 볼지">이조 악보</button></div>
         <div class="ed-grp ed-prgrp"><button type="button" data-e="print" class="ed-prbtn" title="총보·파트보 인쇄 (Ctrl+P)">인쇄</button></div>
       </div>
     </div>
@@ -145,7 +149,8 @@ export function createEditor(host, opts) {
     if (!s.ref) { what.textContent = `${v.name} · ${bar}마디 · 쉼표 — A~G · ↑↓ · 건반으로 음을 넣어요`; return; }
     const n = s.ref;
     const nm = v.drum ? (n.kit || []).map(k => ({ kick: '큰북', snare: '작은북', hat: '하이햇', crash: '심벌', ride: '라이드', tom: '탐' }[k])).join('+') : (n.chord && n.chord.length > 1 ? '화음 ' : '') + (() => { const kh = C.keyAtS(Math.max(0, n.s), E.model.key, E.model.keys || C.KEYMAP.list), tr = !E.concert && v.trans ? v.trans : 0; return `${C.solName(n.p, kh)}(${C.sciName(n.p, kh)})` + (tr ? ` · 기보 ${C.sciName(n.p + tr, C.shiftKey(kh, tr))}` : ''); })();
-    what.textContent = `${v.name} · ${bar}마디 · ${nm} · ${(LENS.find(l => l[0] === n.d) || [0, n.d / 4 + '박'])[1]}`;
+    const mk = [...(n.art || []).map(a => ART_NAME[a]), n.dy, n.hp ? (n.hp === '<' ? '크레센도 시작' : '디크레센도 시작') : '', n.hpE ? '헤어핀 끝' : '', n.slS ? '이음줄 시작' : '', n.slE ? '이음줄 끝' : ''].filter(Boolean);
+    what.textContent = `${v.name} · ${bar}마디 · ${nm} · ${(LENS.find(l => l[0] === n.d) || [0, n.d / 4 + '박'])[1]}${mk.length ? ' · ' + mk.join(' · ') : ''}`;
     host.querySelectorAll('[data-len]').forEach(b => b.classList.toggle('on', +b.dataset.len === n.d));
   }
   function onClick(el) {
@@ -438,6 +443,7 @@ export function createEditor(host, opts) {
     const R = [['이동', [['← →', '앞·뒤 음표(쉼표)'], ['[ ]', '앞·뒤 마디'], ['Home End', '처음·끝'], ['Alt+↑↓', '위·아래 보표(파트)'], ['Esc', '고르기 풀기']]],
       ['높이', [['↑ ↓', '음계 한 칸(조표대로)'], ['Shift+↑↓', '옥타브'], ['A~G', '음이름(조표대로, 가까운 옥타브)'], ['+ −', '반음 올림·내림'], ['N', '제자리표'], ['MIDI 건반', '누른 음으로']]],
       ['길이', [['3 4 5 6 7', '16분·8분·4분·2분·온음표 — 바꾸고 다음으로'], ['.', '점(한 번 더 누르면 뗌)'], ['= 또는 T', '붙임줄(뒤 같은 음과 하나로)'], ['Shift+T', '앞 음과 붙임줄'], ['Shift+3~7', '그 길이를 앞에 끼워 넣기(뒤는 밀림)']]],
+      ['표시(X)', [['X', '표시 창 — 고른 음표·마디 범위에'], ['S · A · T · M · F', '스타카토 · 악센트 · 테누토 · 마르카토 · 늘임표'], ['1~6', 'pp · p · mp · mf · f · ff'], ['< · >', '크레센도 · 디크레센도'], ['L', '이음줄'], ['Del', '표시 지우기']]],
       ['마디 복사(선택 도구)', [['Shift+클릭 · Shift+←→', '마디 범위 고르기'], ['Shift+[ ]', '범위 한 마디씩 늘이기·줄이기'], ['Shift+Alt+↑↓', '위·아래 보표까지'], ['Ctrl+C · Ctrl+X · Ctrl+V', '복사 · 잘라내기 · 붙이기(6·8단계 서로)'], ['Ctrl+A', '그 보표 전체'], ['↑↓ · Shift+↑↓ · + −', '범위 전체를 음계·옥타브·반음'], ['Del', '범위 비우기'], ['← → · Esc', '범위 풀기']]],
       ['넣기·지우기', [['쉼표에서 A~G·↑↓', '지난 길이로 새 음'], ['Enter', '다음으로(쉼표면 새 음)'], ['Del · Backspace · R', '쉼표로'], ['Shift+Delete', '지우고 뒤 음들을 당김'], ['Ctrl+Z · Ctrl+Y', '되돌리기 · 다시 하기'], ['Space', '듣기'], ['L', '가사 입력']]]];
     box.innerHTML = `<div class="ed-kh-h"><b>⌨ 키보드로 음표 고치기</b><small>피날레 스피디 엔트리처럼 — 높이를 고르고, 길이 숫자를 누르면 다음 음표로 넘어가요</small><button type="button" data-e="keys" aria-label="닫기">✕</button></div><div class="ed-kh-g">` +
@@ -459,6 +465,7 @@ export function createEditor(host, opts) {
     if (a === 'keysig') return keyMenu(b);
     if (a === 'timesig') return meterMenu(b);
     if (a === 'quant') return quantMenu(b);
+    if (a === 'marks') return marksMenu(b);
     if (a === 'concert') { E.concert = !E.concert; try { localStorage.setItem('livescore-concert', E.concert ? '1' : '0'); } catch (x) { } render(); opts.toast && opts.toast(E.concert ? '실음 악보 — 모든 파트를 소리 나는 음으로' : '이조 악보 — 이조 악기는 기보음(연주자가 읽는 음)과 그 조표로'); return; }
     if (a === 'playall') { opts.onPlay && opts.onPlay(E.model.start ?? 0, b, E.speed); if (SND.isPlaying()) follow(); else endFollow(); return; }
     if (a === 'copy') return copyRange(false);
@@ -480,6 +487,7 @@ export function createEditor(host, opts) {
   scoreEl.addEventListener('pointerdown', e => { E.shift = e.shiftKey; }, true);
   function onKey(e) {
     if (active !== api || !host.offsetParent || e.target.closest('input,textarea,select')) return false;
+    if (host.querySelector('.ed-mkpop') && markKey(e)) return true; // 표시 창이 열려 있으면 한 글자 단축키
     if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); redo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return true; }
     if (e.key === '?' && !E.sel) { e.preventDefault(); keyHelp(); return true; }
@@ -496,6 +504,7 @@ export function createEditor(host, opts) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyL' && opts.lyric && lyVoice() >= 0) { e.preventDefault(); lyStart(); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyK' && opts.keyMap) { e.preventDefault(); keyMenu(host.querySelector('.ed-ksbtn')); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyQ') { e.preventDefault(); quantMenu(host.querySelector('.ed-qbtn')); return true; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyX' && (E.sel || E.range)) { e.preventDefault(); marksMenu(host.querySelector('.ed-mkbtn')); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyM' && opts.meterMap) { e.preventDefault(); meterMenu(host.querySelector('.ed-tsbtn')); return true; }
     if (!E.sel) return false;
     if (e.ctrlKey || e.metaKey) return false; // 브라우저 단축키(탭 바꾸기 등)는 그대로
@@ -749,6 +758,74 @@ export function createEditor(host, opts) {
       const n = x.n; n.s = x.a; n.d = x.e - x.a;
       if (x.chord) { n.chord = x.chord; n.p = x.top; } return n;
     });
+  }
+  // ── 표시(v27, 피날레 아티큘레이션·표현 도구처럼): 고른 음표 또는 고른 마디 범위에 ──
+  function markTargets() {
+    if (E.range) { const { s: s0, e: e0 } = rngSpan(E.range); return rngVis(E.range, true).map(vi => ({ vi, notes: sorted(voiceOf(vi)).filter(n => n.p != null && n.s >= s0 && n.s < e0) })).filter(t => t.notes.length); }
+    if (E.sel && E.sel.ref) return [{ vi: E.sel.vi, notes: [E.sel.ref] }];
+    return [];
+  }
+  function spanOf(t) { // 헤어핀·이음줄은 두 음 이상 — 한 음만 골랐으면 그 마디 끝까지(없으면 다음 음까지)
+    if (t.notes.length > 1) return t.notes;
+    const all = sorted(voiceOf(t.vi)).filter(n => n.p != null), n0 = t.notes[0], i = all.indexOf(n0), b = C.barOf(n0.s);
+    const inBar = all.filter((n, j) => j >= i && C.barOf(n.s) === b);
+    return inBar.length > 1 ? inBar : all.slice(i, i + 2);
+  }
+  function applyMark(k) {
+    const T = markTargets(); if (!T.length) return opts.toast && opts.toast('음표를 고르거나 Shift+→로 마디를 골라요');
+    let msg = '';
+    const ok = commit(() => {
+      if (ART_NAME[k]) {
+        const on = !T.every(t => t.notes.every(n => (n.art || []).includes(k)));
+        T.forEach(t => t.notes.forEach(n => { let a = (n.art || []).filter(x => x !== k); if (on) { if (k === 'acc') a = a.filter(x => x !== 'marc'); if (k === 'marc') a = a.filter(x => x !== 'acc'); a.push(k); } if (a.length) n.art = a; else delete n.art; }));
+        msg = `${ART_NAME[k]} ${on ? '붙였어요' : '뗐어요'}`;
+      } else if (DYNS.includes(k)) {
+        T.forEach(t => { const n = t.notes[0]; if (n.dy === k && T.length === 1) delete n.dy; else n.dy = k; });
+        msg = `셈여림 ${k}`;
+      } else if (k === '<' || k === '>') {
+        T.forEach(t => { const ns = spanOf(t); if (ns.length < 2) return; ns.forEach(n => { delete n.hp; delete n.hpE; }); ns[0].hp = k; ns[ns.length - 1].hpE = k; });
+        msg = k === '<' ? '크레센도(점점 세게)' : '디크레센도(점점 여리게)';
+      } else if (k === 'slur') {
+        const on = !T.every(t => { const ns = spanOf(t); return ns[0].slS && ns[ns.length - 1].slE; });
+        T.forEach(t => { const ns = spanOf(t); if (voiceOf(t.vi).drum || ns.length < 2) return; ns.forEach(n => { delete n.slS; delete n.slE; }); if (on) { ns[0].slS = 1; ns[ns.length - 1].slE = 1; } });
+        msg = on ? '이음줄을 그었어요' : '이음줄을 지웠어요';
+      } else if (k === 'clear') {
+        T.forEach(t => t.notes.forEach(n => { ['art', 'dy', 'hp', 'hpE', 'slS', 'slE'].forEach(x => delete n[x]); }));
+        msg = '표시를 모두 지웠어요';
+      } else return false;
+    });
+    if (ok !== false && msg && opts.toast) opts.toast(msg + (E.range ? ` — ${E.range.b1 - E.range.b0 + 1}마디` : ''));
+  }
+  function markKey(e) {
+    const c = e.code, pop = host.querySelector('.ed-mkpop'), close = () => pop && pop.remove(), go = k => { e.preventDefault(); close(); applyMark(k); return true; };
+    if (e.key === 'Escape') { e.preventDefault(); close(); return true; }
+    const a = ARTS.find(x => c === 'Key' + x[3]); if (a && !e.ctrlKey && !e.metaKey) return go(a[0]);
+    const d = /^(Digit|Numpad)([1-6])$/.exec(c); if (d && !e.shiftKey) return go(DYNS[+d[2] - 1]);
+    if (e.key === '<' || (c === 'Comma' && e.shiftKey)) return go('<');
+    if (e.key === '>' || (c === 'Period' && e.shiftKey)) return go('>');
+    if (c === 'KeyL' || e.key === '(') return go('slur');
+    if (e.key === 'Delete' || e.key === 'Backspace') return go('clear');
+    return false;
+  }
+  function marksMenu(btn) {
+    const old = host.querySelector('.ed-pop'); if (old) { old.remove(); return; }
+    if (!markTargets().length) return opts.toast && opts.toast('먼저 음표를 고르거나 Shift+→로 마디를 골라요 — 그다음 X');
+    const pop = document.createElement('div'); pop.className = 'ed-pop ed-mkpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '표시');
+    const kb = k => `<kbd>${k}</kbd>`;
+    pop.innerHTML = `<div class="ep-h"><b>표시 넣기</b><button type="button" class="ep-x" aria-label="닫기">×</button></div>
+      <p class="ks-at">${E.range ? `<b>${E.range.b1 - E.range.b0 + 1}마디</b> 범위의 음표 모두` : '<b>고른 음표</b>'}에 — 글자 하나로 바로(피날레처럼)</p>
+      <h5>아티큘레이션</h5><div class="mk-row">${ARTS.map(([k, nm, sym, key]) => `<button type="button" data-mk="${k}"><i>${sym}</i>${nm} ${kb(key)}</button>`).join('')}</div>
+      <h5>셈여림</h5><div class="mk-row dyn">${DYNS.map((k, i) => `<button type="button" data-mk="${k}"><i class="dy">${k}</i> ${kb(i + 1)}</button>`).join('')}</div>
+      <h5>점점 · 이음줄 <small>두 음 이상(한 음이면 그 마디 끝까지)</small></h5><div class="mk-row"><button type="button" data-mk="<"><i>&lt;</i>크레센도 ${kb('&lt;')}</button><button type="button" data-mk=">"><i>&gt;</i>디크레센도 ${kb('&gt;')}</button><button type="button" data-mk="slur"><i>⌒</i>이음줄 ${kb('L')}</button><button type="button" data-mk="clear" class="ghost">표시 지우기 ${kb('Del')}</button></div>`;
+    host.appendChild(pop);
+    const hr = host.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    pop.style.top = (br.bottom - hr.top + 8) + 'px'; pop.style.right = Math.max(8, hr.right - br.right) + 'px';
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.classList.contains('ep-x')) return pop.remove();
+      if (b.dataset.mk) { pop.remove(); applyMark(b.dataset.mk); }
+    });
+    setTimeout(() => { const off = e => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); }, 0);
   }
   function quantMenu(btn) {
     const old = host.querySelector('.ed-pop'); if (old) { old.remove(); return; }

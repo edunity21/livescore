@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=26';
-import * as SND from './sound.js?v=26';
-import * as MIDI from './midi.js?v=26';
-import * as SC from './score.js?v=26';
-import * as HUM from './hum.js?v=26';
+import * as C from './core.js?v=27';
+import * as SND from './sound.js?v=27';
+import * as MIDI from './midi.js?v=27';
+import * as SC from './score.js?v=27';
+import * as HUM from './hum.js?v=27';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=26';
-import * as PLUS from './plus.js?v=26';
-import * as ORCH from './orch.js?v=26';
-import * as CAM from './cam.js?v=26';
-import * as A2S from './a2s.js?v=26';
-import * as A2Q from './a2q.js?v=26';
-import * as MXL from './mxl.js?v=26';
+import { createEditor, activeEditor } from './editor.js?v=27';
+import * as PLUS from './plus.js?v=27';
+import * as ORCH from './orch.js?v=27';
+import * as CAM from './cam.js?v=27';
+import * as A2S from './a2s.js?v=27';
+import * as A2Q from './a2q.js?v=27';
+import * as MXL from './mxl.js?v=27';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1536,6 +1536,7 @@ function showEditor6() {
   $('#etShift').hidden = v.source !== 'suno';
   keyCtl($('#etKey'), v.source === 'suno' ? v.key || S.key : S.key);
   $('#edPick').innerHTML = S.arr.versions.map(x => `<button type="button" data-edv="${x.id}" class="${x.id === v.id ? 'on' : ''}">${x.id}</button>`).join('');
+  syncUI();
   const song = songOn();
   $('#edSongSel').hidden = !S.melody.length;
   $$('#edSongSel [data-song]').forEach(b => b.classList.toggle('on', (b.dataset.song === '1') === song));
@@ -1591,7 +1592,67 @@ $('#edPick').addEventListener('click', e => { const b = e.target.closest('[data-
 // ── 7 비교·수정 ──
 const vOff = v => (v && v.source === 'suno' ? (v.vstart || 0) * C.BAR : 0);
 const shiftN = (ns, off, keep = 0) => off ? ns.map(n => ({ ...n, s: n.s - off })).filter(n => n.s >= -keep) : ns;
-const sunoIntro = v => Math.min(4, (v && v.vstart) || 0);
+const sunoIntro = v => Math.min(8, (v && v.vstart) || 0); // 수노 전주는 8마디까지 총보에(v27)
+// 총보 마디 수(v27): 수노 편곡은 노래가 끝난 뒤 후주(Outro)까지
+const scoreBars = () => { const v = chosen(), tb = totalBars(); if (!v || v.source !== 'suno' || (S.arr.nv && S.arr.nv.of === v.id)) return tb; return Math.max(tb, Math.min(200, Math.ceil((v.bars || 0) - (v.vstart || 0)))); };
+// ── 노래·반주 맞추기(v27): 5단계 노래가 수노 편곡의 몇 마디(몇 칸)째에 들어가야 맞는지 ──
+//  수노 노래 스템이 있으면 음 자리·높이가 겹치는 곳, 없으면 그 자리에서 울리는 수노 음(드럼 빼고)에 노래 음이 드는 몫이 가장 큰 곳
+function syncFind(v) {
+  const mel = S.melody.filter(n => n.p != null && n.s >= 0); if (mel.length < 4 || !v) return null;
+  const B = C.BAR, maxBar = Math.max(1, Math.min(64, Math.ceil(v.bars || 0)));
+  const voc = (v.vocal || []).filter(n => n.p != null);
+  const W = n => Math.min(8, n.d) + 1, tot = mel.reduce((a, n) => a + W(n), 0);
+  const cand = [];
+  if (voc.length >= 8) {
+    const at = new Map(); voc.forEach(n => { for (let k = -1; k <= 1; k++) { const key = n.s + k; if (!at.has(key)) at.set(key, []); at.get(key).push(C.pc(n.p)); } });
+    for (let o = -B; o <= maxBar * B; o++) { let h = 0; mel.forEach(n => { const ps = at.get(n.s + o); if (ps && ps.includes(C.pc(n.p))) h += W(n); }); cand.push({ o, v: h / tot }); }
+  } else {
+    const src = sunoPitched({ ...v, vocal: [] }), end = (maxBar + 2) * B, pcs = Array.from({ length: end + B * 2 }, () => 0);
+    src.forEach(n => { for (let u = Math.max(0, n.s); u < Math.min(end + B * 2, n.s + n.d); u++) pcs[u] |= 1 << C.pc(n.p); });
+    for (let k = 0; k <= maxBar; k++) { const o = k * B; let h = 0, cov = 0; mel.forEach(n => { const m = pcs[n.s + o] || 0; if (m) cov += W(n); if (m & (1 << C.pc(n.p))) h += W(n); }); cand.push({ o, v: cov ? h / tot : 0 }); }
+  }
+  cand.sort((a, b) => b.v - a.v || Math.abs(a.o) - Math.abs(b.o));
+  const cur = cand.find(c => c.o === (v.vstart || 0) * B) || { o: (v.vstart || 0) * B, v: 0 };
+  return { best: cand[0], cur, mode: voc.length >= 8 ? 'vocal' : 'harmony' };
+}
+function nudgeVer(v, d) { // 수노 편곡 전체를 d칸 옮김 — 0보다 앞으로 가면 앞에 마디를 더하고 노래 시작 마디도 그만큼
+  if (!d) return;
+  const all = () => [...(v.vocal || []), ...(v.src ? Object.values(v.src).flat() : []), ...v.parts.flatMap(p => p.notes)];
+  const min = Math.min(0, ...all().map(n => n.s + d)), add = min < 0 ? Math.ceil(-min / C.BAR) : 0, dd = d + add * C.BAR;
+  const mv = ns => (ns || []).map(n => ({ ...n, s: n.s + dd }));
+  v.vocal = mv(v.vocal); if (v.src) Object.keys(v.src).forEach(k => { v.src[k] = mv(v.src[k]); });
+  v.parts.forEach(p => { p.notes = mv(p.notes); p.dyn = (p.dyn || []).map(x => ({ ...x, s: x.s + dd })); p.tech = (p.tech || []).map(x => ({ ...x, s: x.s + dd })); });
+  if (v.chords) v.chords = mv(v.chords);
+  v.vstart = (v.vstart || 0) + add;
+  const end = Math.max(0, ...all().map(n => n.s + n.d)); v.bars = Math.min(200, Math.max(2, Math.ceil(end / C.BAR)));
+}
+function syncApply(v, o) { // 노래 0자리를 수노 o칸에: 노래 시작 마디 = o를 마디로 반올림, 나머지 칸은 편곡을 옮겨 맞춤
+  const B = C.BAR, k = Math.round(o / B), r = o - k * B;
+  const before = v.vstart || 0; if (r) nudgeVer(v, -r); const add = (v.vstart || 0) - before; // 앞에 더한 마디
+  if (k + add < 0) { nudgeVer(v, -(k + add) * B); v.vstart = 0; } else v.vstart = k + add;
+  v.synced = 1;
+}
+function syncUI() {
+  const v = chosen(), sv = S.arr.versions.find(x => x.id === U.edVer);
+  const put = (box, x) => { if (!box) return; box.hidden = !(x && x.source === 'suno' && S.melody.length); if (box.hidden) return;
+    box.innerHTML = `<span class="et-l">노래 들어오는 곳</span><button type="button" data-vs="-1" data-v="${x.id}" title="노래를 한 마디 앞으로(전주를 한 마디 줄임)">◀ 한 마디</button><b class="vs-at">원곡 ${(x.vstart || 0) + 1}마디</b><button type="button" data-vs="1" data-v="${x.id}" title="노래를 한 마디 뒤로(전주를 한 마디 늘림)">한 마디 ▶</button><button type="button" data-vs="auto" data-v="${x.id}" title="5단계 노래와 수노 편곡이 가장 잘 맞는 자리를 찾아요">자동 맞춤</button>`; };
+  put($('#etSync8'), v); put($('#etSync6'), sv);
+}
+function syncAuto(v, quiet) {
+  const f = syncFind(v); if (!f) { if (!quiet) toast('맞출 노래 음이 부족해요'); return false; }
+  const gain = f.best.v - f.cur.v;
+  if (f.best.o === f.cur.o || (quiet && (gain < .12 || f.best.v < .45))) { v.synced = 1; if (!quiet) toast(`지금 자리가 가장 잘 맞아요 — 원곡 ${(v.vstart || 0) + 1}마디부터(어울림 ${Math.round(f.cur.v * 100)}%)`); return false; }
+  const was = (v.vstart || 0) + 1; syncApply(v, f.best.o);
+  toast(`노래와 반주가 맞게 ${f.mode === 'vocal' ? '수노 노래와 견줘' : '반주 화음과 견줘'} 노래를 원곡 ${(v.vstart || 0) + 1}마디부터로 맞췄어요(전 ${was}마디 · 어울림 ${Math.round(f.cur.v * 100)}% → ${Math.round(f.best.v * 100)}%) — ◀ ▶로 고칠 수 있어요`);
+  return true;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.et-sync [data-vs]'); if (!b) return;
+  const v = S.arr.versions.find(x => x.id === b.dataset.v); if (!v) return;
+  if (b.dataset.vs === 'auto') syncAuto(v, false);
+  else { const n = (v.vstart || 0) + +b.dataset.vs; if (n < 0) return toast('노래가 원곡 1마디보다 앞에 올 수는 없어요'); v.vstart = n; v.synced = 1; toast(`노래가 원곡 ${n + 1}마디부터 들어와요 — 전주 ${Math.min(8, n)}마디`); }
+  save(); refresh();
+});
 const alignedVocal = v => shiftN(v.vocal || [], vOff(v));
 const alignedParts = v => vOff(v) ? v.parts.map(p => ({ ...p, notes: shiftN(p.notes, vOff(v), sunoIntro(v) * C.BAR), dyn: (p.dyn || []).map(d => ({ ...d, s: d.s - vOff(v) })), tech: (p.tech || []).map(d => ({ ...d, s: d.s - vOff(v) })) })) : v.parts;
 const alignedChords = v => v.chords ? shiftN(v.chords, vOff(v), sunoIntro(v) * C.BAR) : null;
@@ -1693,7 +1754,7 @@ function finalParts() {
   if (nv) return { parts: nv.parts, chords: nv.chords, locked: false, intro: nv.intro || 0, sections: nv.sections };
   if (!v) return { parts: [], chords: null, locked: false, intro: 0, sections: C.layoutOf(S.melody, S.lyrics, [], 0, totalBars()).sections };
   const norm = ch => (ch && v.key && v.key !== S.key ? ch.map(c => ({ ...c, r: C.pc(C.KEYS[v.key].tonic + c.r - C.KEYS[S.key].tonic) })) : ch); // 수노 곡 조성이 달라도 코드 뿌리는 그대로
-  if (v.source === 'suno') { const it = vOff(v) ? sunoIntro(v) : 0; return { parts: alignedParts(v), chords: norm(alignedChords(v)), locked: !!vOff(v), intro: it, sections: C.layoutOf(S.melody, S.lyrics, [], it, totalBars()).sections }; }
+  if (v.source === 'suno') { const it = vOff(v) ? sunoIntro(v) : 0, tb = totalBars(), sb = scoreBars(), sec = C.layoutOf(S.melody, S.lyrics, [], it, tb).sections; if (sb > tb) sec.push({ bar: tb, s: C.barStart(tb), name: 'Outro' }); return { parts: alignedParts(v), chords: norm(alignedChords(v)), locked: !!vOff(v), intro: it, sections: sec }; }
   return { parts: v.parts, chords: norm(v.chords), locked: false, intro: v.intro || 0, sections: v.sections };
 }
 function fullVoices(melody) {
@@ -1714,7 +1775,7 @@ function scoreHeader(fv) {
   const orch = isOrch(), word = t < 60 ? 'Largo' : t < 72 ? 'Adagio' : t < 88 ? 'Andante' : t < 110 ? 'Moderato' : t < 126 ? 'Allegretto' : 'Allegro';
   const v = chosen(), names = fv.voices.map(x => x.name).filter(Boolean);
   const credit = [S.group && `${S.group} 작사·작곡`, S.roles.lyric && `작사 ${S.roles.lyric}`, S.roles.compose && `작곡 ${S.roles.compose}`, v && (v.source === 'suno' ? 'AI 편곡 협업' : `편곡 ${S.roles.arrange || 'LIVE SCORE'}`)].filter(Boolean).join(' · ');
-  const secs = (fv.sections || []).map((x, i, a) => `${x.name} ${((a[i + 1] ? a[i + 1].bar : totalBars()) - x.bar)}마디`).join(' – ');
+  const secs = (fv.sections || []).map((x, i, a) => `${x.name} ${((a[i + 1] ? a[i + 1].bar : scoreBars()) - x.bar)}마디`).join(' – ');
   return { subtitle: fv.parts.length ? (orch ? '관현악 편곡' : fv.parts.length >= 4 ? '밴드 편곡' : '합주 편곡') + ' · 중학교 음악 수업' : '', credit, style: orch ? word : `${pace} ${STYLE[S.arr.settings.genre] || 'Pop'}`, info: names.join(' · ') + (secs ? ' | ' + secs : '') };
 }
 // ── 박자표 바꾸기(v22): 변박자 — 음표 자리는 그대로 두고 마디줄만 다시 긋는다(피날레 '다시 마디 나누기') ──
@@ -1808,7 +1869,7 @@ const keyMapApi = {
   },
 };
 const ed8 = createEditor($('#ed8'), {
-  model: () => { const fv = fullVoices(S.melody); return { title: S.title || '우리 노래', sub: '', header: scoreHeader(fv), tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: true, voices: fv.voices, intro: fv.intro, sections: fv.sections, start: scoreStart(fv) }; },
+  model: () => { const fv = fullVoices(S.melody); return { title: S.title || '우리 노래', sub: '', header: scoreHeader(fv), tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: scoreBars(), perLine: LB() === 3 ? 3 : 4, showTitle: true, voices: fv.voices, intro: fv.intro, sections: fv.sections, start: scoreStart(fv) }; },
   keyMap: keyMapApi, // 조표 도구(전조·변조)
   meterMap: meterMapApi, // 박자표 도구(변박자)
   onChange: () => { save(); $('#scoreInfo').textContent = info8(); },
@@ -1818,9 +1879,11 @@ const ed8 = createEditor($('#ed8'), {
   onPlay: (at, btn, sp = 1) => { const { parts } = finalParts(); playWith(btn, verTracks({ parts }, S.melody), { from: at, tempo: S.tempo * sp }); },
   toast, staffwidth: 1000,
 });
-const info8 = () => `${totalBars()}마디 · 가사 · 코드 · 파트 ${fullVoices(S.melody).voices.length} · 음표를 눌러 바로 고쳐요`;
+const info8 = () => `${scoreBars()}마디 · 가사 · 코드 · 파트 ${fullVoices(S.melody).voices.length} · 음표를 눌러 바로 고쳐요`;
 function r8() {
   fitBars();
+  { const v = chosen(); if (v && v.source === 'suno' && !v.synced && S.melody.length) { if (syncAuto(v, true)) save(); else v.synced = 1; } } // 노래·반주 어긋남을 한 번 살펴 맞춘다
+  syncUI();
   ed8.render(); keyCtl($('#etKey8'), S.key);
   $('#scoreInfo').textContent = info8(); $('#h8score').textContent = isOrch() ? '관현악 총보' : chosen() ? '밴드 총보' : '노래 악보';
   const v = chosen();
@@ -1839,7 +1902,7 @@ function fromZero(tracks, st) { return st ? tracks.map(t => ({ ...t, notes: t.no
 $('#exXml').onclick = () => {
   if (!S.melody.length) return toast('아직 선율이 없어요');
   const parts = exportParts(), fv = parts.fv;
-  const xml = SC.buildMusicXML({ title: S.title, sub: S.group, tempo: S.tempo, key: S.key, bars: totalBars(), parts, intro: fv.intro, sections: fv.sections, header: scoreHeader(fv) });
+  const xml = SC.buildMusicXML({ title: S.title, sub: S.group, tempo: S.tempo, key: S.key, bars: scoreBars(), parts, intro: fv.intro, sections: fv.sections, header: scoreHeader(fv) });
   download(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), fileBase() + '.musicxml');
   toast('악보 파일을 받았어요 — 뮤즈스코어에서 열어요');
 };

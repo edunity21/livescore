@@ -1,5 +1,5 @@
 // LIVE SCORE · 악보 — abc 악보 글(화면 표시), MusicXML(뮤즈스코어)
-import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=26';
+import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=27';
 
 const SHARP_N = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const FLAT_N = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
@@ -48,6 +48,19 @@ export function buildAbc(o) { return buildAbcMap(o).abc; }
 // layout: intro(전주 마디 수 — 0이면 못갖춘마디는 짧은 첫 마디), sections [{bar, name}](리허설 표시·겹세로줄),
 // header {subtitle, credit, style, info}(악보 머리), 성부마다 dyn [{s, m}](셈여림) · tech [{s, text}](주법 글)
 // keys: 조 지도(전조) · transposed: 이조 악기를 기보음으로(피날레 '실음 보기' 끔)
+// 표시(v27): 아티큘레이션 · 셈여림 · 헤어핀 — 음표의 n.art[] · n.dy · n.hp/n.hpE
+const ART_ABC = { stacc: '.', acc: '!accent!', ten: '!tenuto!', marc: '!marcato!', ferm: '!fermata!' };
+const ART_XML = { stacc: '<staccato/>', acc: '<accent/>', ten: '<tenuto/>', marc: '<strong-accent type="up"/>' };
+const DYN_OK = new Set(['pp', 'p', 'mp', 'mf', 'f', 'ff']);
+function decoAbc(n) {
+  if (!n) return '';
+  let t = '';
+  if (n.hpE) t += n.hpE === '<' ? '!crescendo)!' : '!diminuendo)!';
+  if (n.dy && DYN_OK.has(n.dy)) t += `!${n.dy}!`;
+  if (n.hp) t += n.hp === '<' ? '!crescendo(!' : '!diminuendo(!';
+  (n.art || []).forEach(a => { t += ART_ABC[a] || ''; });
+  return t;
+}
 export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars, perLine = 4, voices, showTitle = true, pickup = METER.pickup, cutEnd, barNumbers = true, intro = 0, sections = null, header = null, multirest = false, keys = KEYMAP.list, transposed = false, minor = KEYMAP.minor }) {
   const kAt = b => keyAtBar(Math.max(0, b), key, keys), mAt = b => minorAtBar(Math.max(0, b), minor, keys), kChg = b => b > 0 && (kAt(b) !== kAt(b - 1) || mAt(b) !== mAt(b - 1));
   if (intro) pickup = 0; // 전주가 있으면 여린내기 음은 전주 마지막 마디 안에 들어간다
@@ -146,6 +159,8 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
           let tok = pre.get(q) || '';
           if (v.chords) { const c = v.chords.find(c => c.s === q.s); if (c) tok += `"${c.name.replace(/♯/g, '#').replace(/♭/g, 'b')}"`; }
           if (q.p == null) { mus += tok + 'z' + q.d; return; }
+          const fp = !q.tiePrev, nr = q.ref;
+          if (fp && nr && !v.slash) tok += ((slA.has(nr) ? '(' : '') + (nr.slS && !v.drum ? '(' : '')) + decoAbc(nr); // 이음줄 시작 · 표시는 붙임줄 첫 조각에
           if (v.drum) {
             const kit = q.ref.kit || ['kick'];
             const ps = kit.map(kk => (DRUM_X_HEAD[kk] ? '!style=x!' : '') + (DRUM_POS[kk] || 'c'));
@@ -154,9 +169,10 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
             tok += '!style=rhythm!B' + q.d;
           } else if (q.ref && q.ref.chord && q.ref.chord.length > 1) {
             tok += '[' + [...q.ref.chord].sort((x, y) => x - y).map(p => abcPitch(dsp(p), bk, bar)).join('') + ']' + q.d;
-          } else tok += (slA.has(q.ref) && !q.tiePrev ? '(' : '') + abcPitch(dsp(q.p), bk, bar) + q.d;
+          } else tok += abcPitch(dsp(q.p), bk, bar) + q.d;
           if (q.tieNext) tok += '-';
           else if (slB.has(q.ref)) tok += ')';
+          if (!q.tieNext && nr && nr.slE && !v.drum && !v.slash) tok += ')';
           mus += tok;
           if (v.lyrics) {
             if (q.tiePrev) lyr.push('_');
@@ -301,12 +317,24 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
         }
         const tie = (q.tiePrev ? '<tie type="stop"/>' : '') + (q.tieNext ? '<tie type="start"/>' : '');
         const tied = (q.tiePrev ? '<tied type="stop"/>' : '') + (q.tieNext ? '<tied type="start"/>' : '');
-        const slur = (slA.has(q.ref) && !q.tiePrev ? '<slur type="start" number="1" placement="above"/>' : '') + (slB.has(q.ref) && !q.tieNext ? '<slur type="stop" number="1"/>' : '');
-        const notations = tied || slur ? `<notations>${tied}${slur}</notations>` : '';
+        const nr = q.ref, fst = !q.tiePrev;
+        let slur = (slA.has(q.ref) && !q.tiePrev ? '<slur type="start" number="1" placement="above"/>' : '') + (slB.has(q.ref) && !q.tieNext ? '<slur type="stop" number="1"/>' : '');
+        // 표시(v27): 셈여림·헤어핀은 음 앞 direction, 아티큘레이션·늘임표·이음줄은 notations
+        let artX = '';
+        if (nr && fst) {
+          if (nr.hpE) x += `      <direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction>\n`;
+          if (nr.dy && DYN_OK.has(nr.dy)) x += `      <direction placement="below"><direction-type><dynamics><${nr.dy}/></dynamics></direction-type></direction>\n`;
+          if (nr.hp) x += `      <direction placement="below"><direction-type><wedge type="${nr.hp === '<' ? 'crescendo' : 'diminuendo'}"/></direction-type></direction>\n`;
+          const ar = (nr.art || []).map(a => ART_XML[a] || '').join('');
+          artX = (ar ? `<articulations>${ar}</articulations>` : '') + ((nr.art || []).includes('ferm') ? '<fermata type="upright"/>' : '');
+          if (nr.slS && !p.drum) slur += '<slur type="start" number="2" placement="above"/>';
+        }
+        if (nr && !q.tieNext && nr.slE && !p.drum) slur += '<slur type="stop" number="2"/>';
+        const notations = tied || slur || artX ? `<notations>${tied}${slur}${artX}</notations>` : '';
         if (p.drum) {
           (q.ref.kit || ['kick']).forEach((kk, j) => {
             const [st, oc] = DRUM_X[kk] || DRUM_X.snare;
-            x += `      <note>${j ? '<chord/>' : ''}<unpitched><display-step>${st}</display-step><display-octave>${oc}</display-octave></unpitched><duration>${q.d}</duration><instrument id="${id}-${kk}"/><voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>up</stem>${DRUM_X_HEAD[kk] ? '<notehead>x</notehead>' : ''}</note>\n`;
+            x += `      <note>${j ? '<chord/>' : ''}<unpitched><display-step>${st}</display-step><display-octave>${oc}</display-octave></unpitched><duration>${q.d}</duration><instrument id="${id}-${kk}"/><voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>up</stem>${DRUM_X_HEAD[kk] ? '<notehead>x</notehead>' : ''}${j === 0 && artX ? `<notations>${artX}</notations>` : ''}</note>\n`;
           });
           continue;
         }
@@ -319,7 +347,7 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
             if (m && m.kind === 'syl' && m.text) { const sb = m.wStart === false ? (m.wEnd === false ? 'middle' : 'end') : (m.wEnd === false ? 'begin' : 'single'); ly = `<lyric number="1"><syllabic>${sb}</syllabic><text>${esc(m.text)}</text></lyric>`; }
             else if (m && m.kind === 'ext') ly = `<lyric number="1"><extend/></lyric>`;
           }
-          x += `      <note>${j ? '<chord/>' : ''}<pitch><step>${sp.L}</step>${sp.alt ? `<alter>${sp.alt}</alter>` : ''}<octave>${sp.oct}</octave></pitch><duration>${q.d}</duration>${tie}<voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}${notations}${ly}</note>\n`;
+          x += `      <note>${j ? '<chord/>' : ''}<pitch><step>${sp.L}</step>${sp.alt ? `<alter>${sp.alt}</alter>` : ''}<octave>${sp.oct}</octave></pitch><duration>${q.d}</duration>${tie}<voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}${j === 0 ? notations : tied ? `<notations>${tied}</notations>` : ''}${ly}</note>\n`;
         });
       }
       if (b === bars - 1) x += `      <barline location="right"><bar-style>light-heavy</bar-style></barline>\n`;

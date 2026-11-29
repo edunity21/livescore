@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=26">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -355,7 +355,7 @@
     <div class="h2row"><h2>악보 편집 <small id="edName"></small></h2><div class="ed-heads"><div class="seg2 sm" id="edSongSel" aria-label="노래 보표" hidden><button type="button" data-song="1" title="4·5단계 악보(선율·가사)를 고쳐요 — 4·5·8단계에도 그대로">노래: 5단계 악보</button><button type="button" data-song="0" title="이 편곡이 만든 노래 보표">편곡 노래</button></div><div class="seg2 sm" id="edPick" aria-label="편집할 편곡"></div></div></div>
     <p class="ed-song-note" id="edSongNote" hidden></p>
     <p class="sub">음표를 눌러 고른 뒤 높이와 길이를 바꿔요. 쉼표를 고르고 ▲나 건반을 누르면 음이 들어가요. <b>가사 입력</b>(L)을 누르면 피날레처럼 음표 아래에 바로 글자를 쳐 넣어요. 고친 악보는 듣기·비교·총보에 바로 쓰여요.</p>
-    <div class="et-row"><div class="et-grp et-key" id="etKey"></div><button type="button" class="btn ghost sm" id="edRefit" hidden title="5단계 악보를 고친 뒤 이 편곡의 코드·반주를 고친 노래에 다시 맞춰요">↻ 고친 노래에 편곡 다시 맞추기</button><div class="et-grp" id="etShift" hidden><span class="et-l">박 옮기기</span><button type="button" data-sh="-4" title="모든 파트를 한 박 앞으로">◀ 한 박</button><button type="button" data-sh="-2" title="모든 파트를 반 박 앞으로">◀ 반 박</button><button type="button" data-sh="2" title="모든 파트를 반 박 뒤로">반 박 ▶</button><button type="button" data-sh="4" title="모든 파트를 한 박 뒤로">한 박 ▶</button></div></div>
+    <div class="et-row"><div class="et-grp et-key" id="etKey"></div><div class="et-grp et-sync" id="etSync6" hidden></div><button type="button" class="btn ghost sm" id="edRefit" hidden title="5단계 악보를 고친 뒤 이 편곡의 코드·반주를 고친 노래에 다시 맞춰요">↻ 고친 노래에 편곡 다시 맞추기</button><div class="et-grp" id="etShift" hidden><span class="et-l">박 옮기기</span><button type="button" data-sh="-4" title="모든 파트를 한 박 앞으로">◀ 한 박</button><button type="button" data-sh="-2" title="모든 파트를 반 박 앞으로">◀ 반 박</button><button type="button" data-sh="2" title="모든 파트를 반 박 뒤로">반 박 ▶</button><button type="button" data-sh="4" title="모든 파트를 한 박 뒤로">한 박 ▶</button></div></div>
     <div id="ed6"></div>
   </div>
 </section>
@@ -394,7 +394,7 @@
   <div class="step-head"><p class="kicker">STEP 8 · 4차시 15분</p><h1 id="h8">악보 완성</h1><p class="one">노래와 밴드 파트가 함께 적힌 총보를 완성하고, 파일로 내보내거나 다시 만듭니다.</p></div>
   <div class="card print-area">
     <div class="h2row"><h2 id="h8score">밴드 총보</h2><span class="sub" id="scoreInfo"></span></div>
-    <div class="et-row"><div class="et-grp et-key" id="etKey8"></div></div>
+    <div class="et-row"><div class="et-grp et-key" id="etKey8"></div><div class="et-grp et-sync" id="etSync8" hidden></div></div>
     <div id="ed8"></div>
   </div>
   <div class="grid2">
@@ -511,6 +511,6 @@
 
 <script src="lib/abcjs-basic-min.js"></script>
 <script src="lib/lame.min.js"></script>
-<script type="module" src="js/app.js?v=26"></script>
+<script type="module" src="js/app.js?v=27"></script>
 </body>
 </html>
