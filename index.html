@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=39">
+<link rel="stylesheet" href="app.css?v=40">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -160,6 +160,12 @@
     <p class="now" id="nowNote">지금 누른 음: —</p>
     <div class="kb" id="kb3" aria-label="화면 건반"></div>
   </div>
+  <div class="card suno-card" id="sunoCard3">
+    <div class="h2row"><h2>🎵 수노 원곡 들으며 따라 하기 <small>내려받기 없이 — 수노 곡 링크를 붙여 넣으면 이 화면에서 들어요</small></h2></div>
+    <div class="suno-box"></div>
+    <div class="ls-samples" data-ctx="link" hidden></div>
+    <p class="hint">원곡을 한 줄씩 듣고 익힌 뒤 <b>● 녹음</b>으로 건반을 따라 치거나, 아래 <b>🎤 흥얼거림 녹음</b>으로 따라 불러 악보를 만들어요. 수노 내려받기(무료 계정 평생 최대 7회 · 유료 월 20~60곡)는 아껴 두었다가 모둠 완성곡에만 써요.</p>
+  </div>
   <div class="card cam-card" id="camCard">
     <div class="h2row"><h2>📷 카메라로 만들기 <small>건반이 없어도 몸과 그림으로 — 영상은 이 기기 밖으로 나가지 않아요</small></h2></div>
     <div class="cam-tools">
@@ -296,15 +302,16 @@
     <div class="opt"><span class="lab">코드 범위</span><div class="seg2" id="optRange"></div></div>
     <div class="opt"><span class="lab">코드 바뀜</span><div class="seg2" id="optPer"></div></div>
     <p class="lock">🔒 내 선율과 가사는 그대로 두고 반주 파트만 만듭니다 — 빠르기·길이·조성도 그대로.</p>
-    <p class="hint">자동 편곡은 인터넷 AI 없이 정해진 규칙으로 반주를 만듭니다. 실제 수업에서는 수노로 만든 편곡을 옆 탭에서 불러와요.</p>
+    <p class="hint">자동 편곡은 인터넷 AI 없이 정해진 규칙으로 반주를 만듭니다 — 수노 파일이 없어도 A·B·C로 수업이 이어져요. 수노 편곡은 옆 탭에서 링크로 들으며 견주고, 수노 MIDI 파일이 있을 때만 불러와요.</p>
     <div class="row"><button class="btn" type="button" id="genArr">✨ 편곡 만들기</button></div>
   </div>
   <div class="card" id="tabSuno" hidden>
+    <div class="ls-samples" data-ctx="midi" hidden></div>
     <label class="drop" id="sDrop" tabindex="0">
       <input type="file" id="sMidi" accept=".mid,.midi,audio/midi,.zip,application/zip" multiple>
       <span class="drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
       <b>수노 MIDI를 여기에 끌어다 놓으세요</b>
-      <span>수노에서 받은 압축 파일(.zip) 그대로, 또는 스템별 .mid 여러 개를 한꺼번에 · 박을 맞춘 악보로 바로 바뀌고, 음표를 눌러 고칠 수 있어요</span>
+      <span>수노에서 받은 압축 파일(.zip) 그대로, 또는 스템별 .mid 여러 개를 한꺼번에 · 박을 맞춘 악보로 바로 바뀌고, 음표를 눌러 고칠 수 있어요 · 수노 MIDI는 Premier 계정의 수노 Studio에서만 받을 수 있어요</span>
       <em>또는 눌러서 파일 고르기</em>
     </label>
     <div class="ctrl slim">
@@ -315,6 +322,7 @@
       <label class="ctl"><span>편곡 이름</span><input id="sName" maxlength="20" placeholder="예: 수노 밝은 밴드 팝"></label>
       <label class="ctl file"><span>수노 음원 mp3 (선택 · 원곡 듣기)</span><input type="file" id="sAudio" accept="audio/*"></label>
     </div>
+    <div class="suno-box suno-6"><p class="suno-cap">🎵 수노 편곡 링크로 듣기 <small>내려받기 없이 — 자동 편곡 A·B·C와 번갈아 들으며 견줘요</small></p></div>
     <p class="s-msg" id="sMsg"></p>
     <details class="adv">
       <summary>맞춤 설정 <small>파트 이름 · 빠르기 · 노래 시작 마디 · 잔음 정리 — 바꾸면 바로 다시 맞춥니다</small></summary>
@@ -330,7 +338,7 @@
         <p class="hint">설정을 바꾸면 악보를 다시 만들어요. 악보에서 고친 내용은 처음 상태로 돌아갑니다.</p>
       </div>
     </details>
-    <p class="hint">수노에서 곡의 <b>⋯ → Edit → Get stems / MIDI</b>를 열고 <b>Download</b>에서 <b>MIDI</b>와 <b>Fixed tempo</b>를 골라 받은 압축 파일을 그대로 넣어요. 쪼개진 트랙은 스템마다 하나로 합치고, 백보컬·효과음은 '빼기'로 둡니다(맞춤 설정에서 바꿀 수 있어요).</p>
+    <p class="hint">수노 MIDI는 2026년 9월부터 <b>Premier 계정의 수노 Studio</b>에서만 받을 수 있어요. 받은 압축 파일을 그대로 넣어요(<b>Fixed tempo</b>를 고를 수 있으면 골라요). 쪼개진 트랙은 스템마다 하나로 합치고, 백보컬·효과음은 '빼기'로 둡니다(맞춤 설정에서 바꿀 수 있어요). MIDI가 없으면 왼쪽 <b>자동 편곡</b> A·B·C로 하고, 수노 편곡은 위 링크로 들으며 견줘요.</p>
   </div>
   <div id="verWrap" hidden>
     <h2 class="h2b"><span id="verCount">편곡 3가지</span> <small>끝까지 들어 보고 우리 노래에 어울리는 것을 골라요</small></h2>
@@ -395,7 +403,7 @@
   <div class="step-head"><p class="kicker">STEP 8 · 4차시 15분</p><h1 id="h8">악보 완성</h1><p class="one">노래와 밴드 파트가 함께 적힌 총보를 완성하고, 파일로 내보내거나 다시 만듭니다.</p></div>
   <div class="card print-area">
     <div class="h2row"><h2 id="h8score">밴드 총보</h2><span class="sub" id="scoreInfo"></span></div>
-    <div class="et-row"><div class="et-grp et-key" id="etKey8"></div><div class="et-grp et-sync" id="etSync8" hidden></div></div>
+    <div class="et-row"><div class="et-grp et-key" id="etKey8"></div><div class="et-grp et-ana" id="etAna8"></div><div class="et-grp et-sync" id="etSync8" hidden></div></div>
     <div id="ed8"></div>
   </div>
   <div class="grid2">
@@ -470,6 +478,8 @@
   <div class="dlg-in">
     <div class="h2row"><h2 id="a2sT">🎧 음원으로 악보 만들기</h2><button class="btn ghost sm" type="button" id="a2sX">닫기 ✕</button></div>
     <p class="sub">노래 선율을 찾아 음표로 바꾸고 가사를 차례로 붙여요. 완성곡에서 뽑은 선율에는 틀린 음이 섞이니 4·5단계에서 고쳐요 — 수노의 <b>노래(Vocals) 스템</b>을 함께 넣으면 훨씬 정확하고, 스템을 <b>MIDI</b>로 받아 넣으면 음이 가장 정확하고 몇 초면 끝나요.</p>
+    <p class="hint a2s-dl">수노 내려받기는 <b>곡마다 1번</b>으로 세요 — 같은 곡을 다시 받거나 스템을 함께 받아도 더 세지 않아요(무료 계정은 평생 최대 7번). 받은 파일은 아래 보관함에 남겨 두고, 내려받기 없이 하려면 3단계 <b>🎵 수노 원곡 들으며 따라 하기</b>로 해요.</p>
+    <div class="ls-samples" data-ctx="mp3" hidden></div>
     <details class="a2s-lib" id="a2sLib" hidden><summary>📚 음원 악보 보관함 <small id="a2sLibN"></small> — 한 번 만든 악보는 다시 분석하지 않고 바로 열어요</summary><ul id="a2sLibList"></ul></details>
     <div class="a2s-in">
       <label class="drop sm" id="a2sDrop"><input type="file" id="a2sFile" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/mpeg,audio/wav,audio/mp4,audio/ogg,audio/flac"><b>완성곡 MP3</b><span>수노 → 내려받기 → MP3</span><em id="a2sName">눌러서 고르거나 끌어다 놓기</em></label>
@@ -512,6 +522,6 @@
 
 <script src="lib/abcjs-basic-min.js"></script>
 <script src="lib/lame.min.js"></script>
-<script type="module" src="js/app.js?v=39"></script>
+<script type="module" src="js/app.js?v=40"></script>
 </body>
 </html>
