@@ -1,5 +1,5 @@
 // LIVE SCORE · 악보 — abc 악보 글(화면 표시), MusicXML(뮤즈스코어)
-import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=28';
+import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barOf, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=29';
 
 const SHARP_N = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const FLAT_N = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
@@ -61,6 +61,20 @@ function decoAbc(n) {
   (n.art || []).forEach(a => { t += ART_ABC[a] || ''; });
   return t;
 }
+// 드럼 보표(v29): 드럼 기보 관례대로 손(하이햇·라이드·심벌·작은북·탐)은 기둥 위, 발(큰북)은 기둥 아래 — 한 보표에 두 성부
+const FEET = new Set(['kick', 'pedal']);
+function drumSplit(notes) {
+  const up = [], dn = [];
+  [...notes].filter(n => n.p != null).sort((a, b) => a.s - b.s).forEach(n => {
+    const kit = n.kit && n.kit.length ? n.kit : ['kick'], u = kit.filter(k => !FEET.has(k)), d = kit.filter(k => FEET.has(k));
+    if (u.length) up.push({ s: n.s, p: n.p, kit: u, ref: n });
+    if (d.length) dn.push({ s: n.s, p: n.p, kit: d, ref: n });
+  });
+  const beat = (METER.beats && METER.beats[0]) || 4;
+  const len = list => list.forEach((x, i) => { const nx = list[i + 1], be = barStart(barOf(x.s) + 1); x.d = Math.max(1, Math.min(beat, (nx ? nx.s : be) - x.s, be - x.s)); }); // 다음 같은 성부 음까지(박을 넘지 않게) — 쉼표가 덜 붙어 읽기 쉽다
+  len(up); len(dn);
+  return { up, dn };
+}
 export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars, perLine = 4, voices, showTitle = true, pickup = METER.pickup, cutEnd, barNumbers = true, intro = 0, sections = null, header = null, multirest = false, keys = KEYMAP.list, transposed = false, minor = KEYMAP.minor }) {
   const kAt = b => keyAtBar(Math.max(0, b), key, keys), mAt = b => minorAtBar(Math.max(0, b), minor, keys), kChg = b => b > 0 && (kAt(b) !== kAt(b - 1) || mAt(b) !== mAt(b - 1));
   if (intro) pickup = 0; // 전주가 있으면 여린내기 음은 전주 마지막 마디 안에 들어간다
@@ -92,11 +106,22 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
   if (pickup) push('%%setbarnb 0'); // 못갖춘마디는 0마디
   if (voices.length > 1) push('%%score ' + scoreLine(voices));
   push('K:' + keyAbc(key, minor));
-  voices.forEach(v => push(`V:${v.id} clef=${v.clef === 'perc' ? 'perc' : v.clef || 'treble'}${voices.length > 1 ? ` name="${(v.name || '').replace(/"/g, '')}"${v.sub ? ` subname="${v.sub}"` : ''}` : ''}`));
-  const vp = voices.map(v => {
-    const notes = v.drum ? v.notes.map(n => ({ ...n, chord: undefined, ref: n })) : v.notes;
+  // 그릴 성부: 드럼은 손(기둥 위)·발(기둥 아래) 두 성부로 한 보표에 — mvi는 악보 모형의 성부 번호(편집기 고르기)
+  const RV = [];
+  voices.forEach((v, mvi) => {
+    if (v.drum) {
+      const { up, dn } = drumSplit(v.notes);
+      if (up.length && dn.length) { RV.push({ v, mvi, notes: up, stem: 'up', two: true }); RV.push({ v: { ...v, id: v.id + 'b', name: '', sub: '', dyn: [], tech: [] }, mvi, notes: dn, stem: 'down', foot: true }); return; }
+      RV.push({ v, mvi, notes: up.length ? up : dn, stem: up.length ? 'up' : 'down' }); return;
+    }
+    RV.push({ v, mvi, notes: v.notes });
+  });
+  if (voices.length > 1) { const L = lines.findIndex(l => l.startsWith('%%score ')); if (L >= 0) { const ids = new Map(RV.filter(r => r.two).map(r => [r.v.id, `(${r.v.id} ${r.v.id}b)`])); if (ids.size) { const old = lines[L]; lines[L] = old.replace(/[A-Za-z0-9_]+/g, t => ids.get(t) || t); pos += lines[L].length - old.length; } } }
+  RV.forEach(({ v, stem, foot }) => push(`V:${v.id} clef=${v.clef === 'perc' ? 'perc' : v.clef || 'treble'}${stem ? ` stem=${stem}` : ''}${voices.length > 1 && !foot ? ` name="${(v.name || '').replace(/"/g, '')}"${v.sub ? ` subname="${v.sub}"` : ''}` : ''}`));
+  const vp = RV.map(({ v, mvi, notes: rn }) => {
+    const notes = v.drum ? rn.map(n => ({ ...n, chord: undefined })) : v.notes;
     const pieces = toPieces(notes, total, start);
-    if (v.drum) pieces.forEach(q => { if (q.ref && q.ref.ref) q.ref = q.ref.ref; });
+    if (v.drum) pieces.forEach(q => { if (q.ref && q.ref.ref) { q.kit = q.ref.kit; q.ref = q.ref.ref; } }); // 그 성부의 악기만(손·발)
     // 셈여림은 그 자리부터 첫 음에, 주법 글은 그 자리 첫 조각에
     const pre = new Map();
     const at = (s, k, txt, noteOnly) => { const q = pieces.find(x => x.s >= s && x.s < s + BAR * 2 && (!noteOnly || x.p != null)); if (q) pre.set(q, (pre.get(q) || '') + (k === 'tech' ? `"^${txt.replace(/"/g, '')}"` : `!${txt}!`)); };
@@ -109,7 +134,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
       const ext = r => { const m = v.lyrics.map.get(r.id); return !!(m && m.kind === 'ext'); };
       refs.forEach((r, i) => { const nx = refs[i + 1]; if (!ext(r) && nx && ext(nx)) slA.add(r); if (ext(r) && (!nx || !ext(nx)) && i > 0) slB.add(r); });
     }
-    return { v, pieces, pre, slA, slB };
+    return { v, mvi, pieces, pre, slA, slB };
   });
   // 줄마다 마디: 보통은 perLine 마디씩, 파트보(multirest)는 이어진 빈 마디를 여러 마디 쉼표(Z) 한 칸으로 센다
   const lineBars = [];
@@ -127,7 +152,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
     for (let b0 = intro ? first : 0; b0 < bars; b0 += perLine) { const b1 = Math.min(bars, b0 + perLine), sg = []; for (let b = b0 === 0 && pickup ? -1 : b0; b < b1; b++) sg.push({ b, z: 1 }); lineBars.push(sg); }
   }
   lineBars.forEach((segs, li) => {
-    vp.forEach(({ v, pieces, pre, slA, slB }, vi) => {
+    vp.forEach(({ v, mvi, pieces, pre, slA, slB }, vi) => {
       const tr = transposed && !v.drum && v.trans ? v.trans : 0; // 이조 악기: 기보음 = 실음 + trans, 조표도 그만큼
       const vkey = b => { const k0 = v.key && !keys.length ? v.key : kAt(b); return tr ? shiftKey(k0, tr) : k0; };
       const k0 = vkey(segs[0].b);
@@ -155,14 +180,14 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
           const g = group[k];
           if (k > 0 && !(g != null && g === lastG)) mus += ' ';
           lastG = g;
-          local.push({ off: mus.length, vi, bar: b, mm: b - first, k, q });
+          local.push({ off: mus.length, vi: mvi, av: vi, bar: b, mm: b - first, k, q });
           let tok = pre.get(q) || '';
           if (v.chords) { const c = v.chords.find(c => c.s === q.s); if (c) tok += `"${c.name.replace(/♯/g, '#').replace(/♭/g, 'b')}"`; }
           if (q.p == null) { mus += tok + 'z' + q.d; return; }
           const fp = !q.tiePrev, nr = q.ref;
           if (fp && nr && !v.slash) tok += ((slA.has(nr) ? '(' : '') + (nr.slS && !v.drum ? '(' : '')) + decoAbc(nr); // 이음줄 시작 · 표시는 붙임줄 첫 조각에
           if (v.drum) {
-            const kit = q.ref.kit || ['kick'];
+            const kit = q.kit || q.ref.kit || ['kick'];
             const ps = kit.map(kk => (DRUM_X_HEAD[kk] ? '!style=x!' : '') + (DRUM_POS[kk] || 'c'));
             tok += (ps.length > 1 ? '[' + ps.join('') + ']' : ps[0]) + q.d;
           } else if (v.slash) {
@@ -181,7 +206,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
         });
         mus += ' ' + endBar + ' ';
       }
-      local.forEach(m => marks.push({ at: pos + m.off, vi: m.vi, bar: m.bar, mm: m.mm, k: m.k, q: m.q }));
+      local.forEach(m => marks.push({ at: pos + m.off, vi: m.vi, av: m.av, bar: m.bar, mm: m.mm, k: m.k, q: m.q }));
       push(mus.trim());
       if (v.lyrics && lyr.length) push('w: ' + lyr.map((t, i) => t + (/-$/.test(t) || i === lyr.length - 1 ? '' : ' ')).join('')); // 'hap-py'처럼 붙임표는 띄우지 않는다
     });
@@ -260,7 +285,12 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
   parts.forEach((p, i) => {
     const id = 'P' + (i + 1);
     x += `  <part id="${id}">\n`;
-    const pieces = toPieces(p.drum ? p.notes.map(n => ({ ...n, chord: undefined })) : p.notes, total, start);
+    // 드럼(v29): 손(기둥 위)·발(기둥 아래) 두 성부 — 한쪽만 있으면 한 성부(발만이면 기둥 아래)
+    const dsp = p.drum ? drumSplit(p.notes) : null, two = dsp && dsp.up.length && dsp.dn.length;
+    const dpc = list => toPieces(list.map(n => ({ ...n, chord: undefined })), total, start).map(q => (q.ref && q.ref.ref ? { ...q, kit: q.ref.kit, ref: q.ref.ref } : q));
+    const pieces = p.drum ? dpc(dsp.up.length ? dsp.up : dsp.dn) : toPieces(p.notes, total, start);
+    if (p.drum && !dsp.up.length) pieces.forEach(q => { q.stemDn = 1; });
+    const piecesDn = two ? dpc(dsp.dn) : null;
     const slA = new Set(), slB = new Set(); // 이음줄(네우마·멜리스마)
     if (p.lyrics && !p.drum) {
       const refs = []; pieces.forEach(q => { if (q.p != null && q.ref && refs[refs.length - 1] !== q.ref) refs.push(q.ref); });
@@ -291,10 +321,10 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
         x += `      <attributes><divisions>4</divisions><key><fifths>${pk.fifths}</fifths><mode>${mode(b)}</mode></key><time><beats>${meterSig().num}</beats><beat-type>${meterSig().den}</beat-type></time><clef>${clef}</clef>${tx}</attributes>\n`;
         if (i === 0) { const [bu, dot, pm] = tempoMark(tempo).xml; x += `      <direction placement="above"><direction-type><metronome><beat-unit>${bu}</beat-unit>${dot ? '<beat-unit-dot/>' : ''}<per-minute>${pm}</per-minute></metronome></direction-type><sound tempo="${tempo}"/></direction>\n`; }
       }
-      const inBar = pieces.filter(q => q.s >= barStart(b) && q.s < barStart(b + 1));
+      const emitBar = (inBar, vno) => {
       for (const q of inBar) {
-        if (dir.has(q)) x += dir.get(q);
-        if (p.chords) {
+        if (vno === 1 && dir.has(q)) x += dir.get(q);
+        if (p.chords && vno === 1) {
           const c = p.chords.find(c => c.s === q.s);
           if (c) {
             // 코드 기호: 음 이름 자리대로(♭VII = B♭ · 나폴리 D♭/F · 독일 증6) — 이조 파트는 그 조로, 전조한 곳은 그 자리 조로
@@ -306,13 +336,13 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
         }
         const [type, dot] = TYPE[q.d] || ['16th', 0];
         if (q.p == null) {
-          x += q.d === barLen(b) && q.s === barStart(b) ? `      <note><rest measure="yes"/><duration>${q.d}</duration><voice>1</voice></note>\n` : `      <note><rest/><duration>${q.d}</duration><voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}</note>\n`;
+          x += q.d === barLen(b) && q.s === barStart(b) ? `      <note><rest measure="yes"/><duration>${q.d}</duration><voice>${vno}</voice></note>\n` : `      <note><rest/><duration>${q.d}</duration><voice>${vno}</voice><type>${type}</type>${dot ? '<dot/>' : ''}</note>\n`;
           continue;
         }
         if (p.slash) { // 리듬 사선(코드 기호 위에)
           const tie = (q.tiePrev ? '<tie type="stop"/>' : '') + (q.tieNext ? '<tie type="start"/>' : '');
           const tied = (q.tiePrev ? '<tied type="stop"/>' : '') + (q.tieNext ? '<tied type="start"/>' : '');
-          x += `      <note><pitch><step>B</step><octave>4</octave></pitch><duration>${q.d}</duration>${tie}<voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>up</stem><notehead>slash</notehead>${tied ? `<notations>${tied}</notations>` : ''}</note>\n`;
+          x += `      <note><pitch><step>B</step><octave>4</octave></pitch><duration>${q.d}</duration>${tie}<voice>${vno}</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>up</stem><notehead>slash</notehead>${tied ? `<notations>${tied}</notations>` : ''}</note>\n`;
           continue;
         }
         const tie = (q.tiePrev ? '<tie type="stop"/>' : '') + (q.tieNext ? '<tie type="start"/>' : '');
@@ -332,9 +362,9 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
         if (nr && !q.tieNext && nr.slE && !p.drum) slur += '<slur type="stop" number="2"/>';
         const notations = tied || slur || artX ? `<notations>${tied}${slur}${artX}</notations>` : '';
         if (p.drum) {
-          (q.ref.kit || ['kick']).forEach((kk, j) => {
+          (q.kit || q.ref.kit || ['kick']).forEach((kk, j) => {
             const [st, oc] = DRUM_X[kk] || DRUM_X.snare;
-            x += `      <note>${j ? '<chord/>' : ''}<unpitched><display-step>${st}</display-step><display-octave>${oc}</display-octave></unpitched><duration>${q.d}</duration><instrument id="${id}-${kk}"/><voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>up</stem>${DRUM_X_HEAD[kk] ? '<notehead>x</notehead>' : ''}${j === 0 && artX ? `<notations>${artX}</notations>` : ''}</note>\n`;
+            x += `      <note>${j ? '<chord/>' : ''}<unpitched><display-step>${st}</display-step><display-octave>${oc}</display-octave></unpitched><duration>${q.d}</duration><instrument id="${id}-${kk}"/><voice>${vno}</voice><type>${type}</type>${dot ? '<dot/>' : ''}<stem>${vno === 2 || q.stemDn ? 'down' : 'up'}</stem>${DRUM_X_HEAD[kk] ? '<notehead>x</notehead>' : ''}${j === 0 && artX ? `<notations>${artX}</notations>` : ''}</note>\n`;
           });
           continue;
         }
@@ -347,9 +377,12 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
             if (m && m.kind === 'syl' && m.text) { const sb = m.wStart === false ? (m.wEnd === false ? 'middle' : 'end') : (m.wEnd === false ? 'begin' : 'single'); ly = `<lyric number="1"><syllabic>${sb}</syllabic><text>${esc(m.text)}</text></lyric>`; }
             else if (m && m.kind === 'ext') ly = `<lyric number="1"><extend/></lyric>`;
           }
-          x += `      <note>${j ? '<chord/>' : ''}<pitch><step>${sp.L}</step>${sp.alt ? `<alter>${sp.alt}</alter>` : ''}<octave>${sp.oct}</octave></pitch><duration>${q.d}</duration>${tie}<voice>1</voice><type>${type}</type>${dot ? '<dot/>' : ''}${j === 0 ? notations : tied ? `<notations>${tied}</notations>` : ''}${ly}</note>\n`;
+          x += `      <note>${j ? '<chord/>' : ''}<pitch><step>${sp.L}</step>${sp.alt ? `<alter>${sp.alt}</alter>` : ''}<octave>${sp.oct}</octave></pitch><duration>${q.d}</duration>${tie}<voice>${vno}</voice><type>${type}</type>${dot ? '<dot/>' : ''}${j === 0 ? notations : tied ? `<notations>${tied}</notations>` : ''}${ly}</note>\n`;
         });
       }
+      };
+      emitBar(pieces.filter(q => q.s >= barStart(b) && q.s < barStart(b + 1)), 1);
+      if (piecesDn) { x += `      <backup><duration>${barLen(b)}</duration></backup>\n`; emitBar(piecesDn.filter(q => q.s >= barStart(b) && q.s < barStart(b + 1)), 2); } // 드럼 발(큰북) — 둘째 성부, 기둥 아래
       if (b === bars - 1) x += `      <barline location="right"><bar-style>light-heavy</bar-style></barline>\n`;
       else if (secAt.has(b + 1) && !(pickup && b === -1)) x += `      <barline location="right"><bar-style>light-light</bar-style></barline>\n`;
       x += `    </measure>\n`;
