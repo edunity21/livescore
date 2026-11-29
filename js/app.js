@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=37';
-import * as SND from './sound.js?v=37';
-import * as MIDI from './midi.js?v=37';
-import * as SC from './score.js?v=37';
-import * as HUM from './hum.js?v=37';
+import * as C from './core.js?v=38';
+import * as SND from './sound.js?v=38';
+import * as MIDI from './midi.js?v=38';
+import * as SC from './score.js?v=38';
+import * as HUM from './hum.js?v=38';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=37';
-import * as PLUS from './plus.js?v=37';
-import * as ORCH from './orch.js?v=37';
-import * as CAM from './cam.js?v=37';
-import * as A2S from './a2s.js?v=37';
-import * as A2Q from './a2q.js?v=37';
-import * as MXL from './mxl.js?v=37';
+import { createEditor, activeEditor } from './editor.js?v=38';
+import * as PLUS from './plus.js?v=38';
+import * as ORCH from './orch.js?v=38';
+import * as CAM from './cam.js?v=38';
+import * as A2S from './a2s.js?v=38';
+import * as A2Q from './a2q.js?v=38';
+import * as MXL from './mxl.js?v=38';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -112,7 +112,18 @@ const LB = () => C.METER.lineBars;
 const KN = (k = S.key, mi = !!S.minor) => C.keyName(k, mi); // 곡의 조 이름(단조면 나란한 단조) // 가사 한 줄 마디 수(4/4는 2)
 const tempoLabel = t => { const m = C.tempoMark(t); return `${m.unit}=${m.bpm}`; };
 // 메트로놈 클릭 자리(초): 예비 한 마디 + bars마디, 마디마다 박 시작 — 첫 박 강세
-function clickTimes(tempo, start, bars) { const tu = 60 / tempo / 4, bs = C.beatStarts(), out = []; for (let b = 0; b < bars + 1; b++) bs.forEach((x, i) => out.push({ t: start + (b * C.BAR + x) * tu, acc: i === 0, pre: b === 0 })); return out; }
+// 예비박: 한 마디. 못갖춘마디(pk)면 예비박 한 마디를 다 센 뒤, 1마디 앞 마디의 여린내기 자리부터 녹음 — 그 마디의 여린내기 앞 박도 센다(v38)
+function clickTimes(tempo, start, bars, pk = 0) { const tu = 60 / tempo / 4, bs = C.beatStarts(), out = []; for (let b = 0; b < bars + 1 + (pk ? 1 : 0); b++) bs.forEach((x, i) => out.push({ t: start + (b * C.BAR + x) * tu, acc: i === 0, pre: b === 0 || (!!pk && b === 1 && x < C.BAR - pk) })); return out; }
+const leadUnits = pk => (pk ? 2 : 1) * C.BAR; // 녹음 시작 단추 → 1마디(녹음 첫 마디)까지
+// 녹음 상태 글: 예비박 1·2·3·4 | 1·2·3 → 노래는 4째 박에서
+function countText(now, start, t0, tu, pk) {
+  const bs = C.beatStarts(), c1 = start + C.BAR * tu;
+  const n0 = bs.filter(x => start + x * tu <= now).length;
+  const a = bs.map((_, i) => i + 1).slice(0, Math.max(1, Math.min(bs.length, n0))).join('·');
+  if (!pk || now < c1) return '예비박 ' + a;
+  const n1 = bs.filter(x => x < C.BAR - pk && c1 + x * tu <= now).length;
+  return `예비박 ${a} | ${bs.map((_, i) => i + 1).slice(0, Math.max(1, n1)).join('·')} — 노래는 ${C.pickupWhere(pk)} 시작`;
+}
 const chosen = () => S.arr.versions.find(v => v.id === S.arr.chosen) || null;
 const vlab = v => (v && v.source === 'suno' ? 'AI' : '편곡');
 const roleName = r => (S.roles[r] ? `${ROLE[r]}(${S.roles[r]})` : ROLE[r]);
@@ -603,7 +614,7 @@ function r3() {
   $('#tempo').value = S.tempo; $('#tempoV').textContent = tempoLabel(S.tempo); fillKeySel(); $('#keySel').value = S.key + (S.minor ? ':m' : ''); fillMeter();
   const mouse = S.mode === 'mouse';
   $('#mousePal').hidden = !mouse; $('#recBtn').hidden = mouse;
-  $('#s3one').textContent = mouse ? '음표 길이를 고른 뒤 화면 건반을 누르면 음표가 차례로 들어갑니다.' : `예비박 ${C.METER.beats.length}번 뒤 건반으로 노래를 연주하면, 누른 음이 막대로 실시간 기록됩니다.`;
+  $('#s3one').textContent = mouse ? '음표 길이를 고른 뒤 화면 건반을 누르면 음표가 차례로 들어갑니다.' : (S.pickup ? `예비박 ${C.METER.beats.length}번을 센 뒤, 1마디 앞 못갖춘마디(${C.pickupWhere(S.pickup)})부터 건반으로 노래를 연주하면 누른 음이 막대로 실시간 기록됩니다.` : `예비박 ${C.METER.beats.length}번 뒤 건반으로 노래를 연주하면, 누른 음이 막대로 실시간 기록됩니다.`);
   $('#recState').textContent = mouse ? '마우스 입력' : S.take ? `녹음됨 · 음 ${S.take.events.length}개` : '대기';
   fillFrom();
   if (mouse && U.mpos == null) U.mpos = S.melody.length ? Math.max(...S.melody.map(n => n.s + n.d)) : -(S.pickup || 0);
@@ -621,7 +632,7 @@ function drawRoll3(play) {
     const live = U.rec.events.map(e => ({ p: e.p, s: off + e.t / tu, d: e.d / tu }));
     U.rec.on.forEach((v, p) => live.push({ p, s: off + v.t / tu, d: Math.max(.3, (now - U.rec.t0 - v.t) / tu) }));
     layers.push({ kind: 'raw', notes: S.melody }, { kind: 'rec', notes: live });
-    play = off + Math.max(0, (now - U.rec.t0) / tu);
+    play = off + Math.max(-(U.rec.P || 0), (now - U.rec.t0) / tu); // 못갖춘마디 자리부터 움직인다
   } else if (S.mode === 'mouse' || !S.take) layers.push({ kind: 'mel', notes: S.melody });
   else { const tu = 60 / S.take.tempo / 4; layers.push({ kind: 'rec', notes: S.take.events.map(e => ({ p: e.p, s: e.t / tu, d: e.d / tu })) }); }
   const req = U.scrollReq; U.scrollReq = null;
@@ -631,10 +642,10 @@ function startRec() {
   const c = SND.audio();
   const tu = 60 / S.tempo / 4, bars = totalBars(), f = fromBar();
   const bus = c.createGain(); bus.connect(SND.master);
-  const start = c.currentTime + .15, t0 = start + C.BAR * tu; // 예비박 한 마디(박자대로)
-  U.rec = { tempo: S.tempo, from: f, start, t0, end: t0 + (bars - f) * C.BAR * tu, events: [], on: new Map(), bus };
+  const P = S.pickup || 0, start = c.currentTime + .15, t0 = start + leadUnits(P) * tu; // 예비박 한 마디(박자대로) · 못갖춘마디면 그다음 마디의 여린내기부터 녹음
+  U.rec = { tempo: S.tempo, from: f, start, t0, P, end: t0 + (bars - f) * C.BAR * tu, events: [], on: new Map(), bus };
   const metro = $('#metro').checked;
-  for (const k of clickTimes(S.tempo, start, bars - f)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .55); }
+  for (const k of clickTimes(S.tempo, start, bars - f, P)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .55); }
   $('#recBtn').textContent = '■ 멈춤'; $('#recBtn').classList.add('playing');
   $('#recFrom').disabled = true;
   stopPlay();
@@ -644,7 +655,9 @@ function recTick() {
   if (!U.rec) return;
   const c = SND.audio(), now = c.currentTime, tu = 60 / U.rec.tempo / 4;
   const at = `${U.rec.from / LB() + 1}줄부터 `;
-  if (now < U.rec.t0) { const n = C.beatStarts().filter(x => x * tu <= now - U.rec.start).length; $('#recState').textContent = '예비박 ' + C.beatStarts().map((_, i) => i + 1).slice(0, Math.max(1, n)).join('·'); }
+  const pk0 = U.rec.t0 - (U.rec.P || 0) * tu; // 여린내기 자리(녹음 시작)
+  if (now < pk0) $('#recState').textContent = countText(now, U.rec.start, U.rec.t0, tu, U.rec.P || 0);
+  else if (now < U.rec.t0) $('#recState').textContent = `${at}녹음 중 · 못갖춘마디(여린내기)`;
   else {
     const s = Math.floor(now - U.rec.t0), bar = U.rec.from + Math.floor((now - U.rec.t0) / (C.BAR * tu)) + 1;
     $('#recState').textContent = `${at}녹음 중 ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} · ${bar}마디`;
@@ -750,11 +763,11 @@ async function humStart() {
   }
   U.humBusy = false;
   const tu0 = 60 / S.tempo / 4, f = fromBar();
-  const start = c.currentTime + .25, t0 = start + C.BAR * tu0, end = t0 + (totalBars() - f) * C.BAR * tu0;
+  const P = S.pickup || 0, start = c.currentTime + .25, t0 = start + leadUnits(P) * tu0, end = t0 + (totalBars() - f) * C.BAR * tu0;
   const bus = c.createGain(); bus.connect(SND.master);
   const metro = $('#humMetro').checked;
-  for (const k of clickTimes(S.tempo, start, totalBars() - f)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .5); }
-  U.hum = { rec, start, t0, end, from: f, tempo: S.tempo, live: [], bus };
+  for (const k of clickTimes(S.tempo, start, totalBars() - f, P)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .5); }
+  U.hum = { rec, start, t0, end, P, from: f, tempo: S.tempo, live: [], bus };
   $('#humRec').textContent = '■ 멈춤'; $('#humRec').classList.add('playing'); $('#humOut').hidden = true;
   $('#recFrom').disabled = true;
   humTick();
@@ -765,14 +778,14 @@ function humTick() {
   const { rms, level, midi } = h.rec.now();
   $('#humLv').style.width = Math.round((level ?? Math.min(1, rms * 5)) * 100) + '%';
   $('#humNow').textContent = midi == null ? '—' : `${C.solName(Math.round(midi), S.key)}(${C.sciName(Math.round(midi), S.key)})`;
-  if (now < h.t0) { const n = C.beatStarts().filter(x => x * tu <= now - h.start).length; $('#humState').textContent = '예비박 ' + C.beatStarts().map((_, i) => i + 1).slice(0, Math.max(1, n)).join('·'); }
+  if (now < h.t0 - h.P * tu) $('#humState').textContent = countText(now, h.start, h.t0, tu, h.P);
   else {
-    const sec = Math.floor(now - h.t0), bar = h.from + Math.floor((now - h.t0) / (C.BAR * tu)) + 1;
-    $('#humState').textContent = `녹음 중 ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} · ${bar}마디`;
+    const sec = Math.floor(Math.max(0, now - h.t0)), bar = h.from + Math.floor((now - h.t0) / (C.BAR * tu)) + 1;
+    $('#humState').textContent = now < h.t0 ? '녹음 중 · 못갖춘마디(여린내기)' : `녹음 중 ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} · ${bar}마디`;
     const u = h.from * C.BAR + (now - h.t0) / tu;
     if (midi != null) { const p = Math.round(midi), last = h.live[h.live.length - 1]; if (last && last.p === p && u - (last.s + last.d) < .8) last.d = u - last.s; else h.live.push({ p, s: u, d: .3 }); }
   }
-  drawRollHum(h.from * C.BAR + Math.max(0, (now - h.t0) / tu));
+  drawRollHum(h.from * C.BAR + Math.max(-h.P, (now - h.t0) / tu));
   if (now >= h.end) { humStop(); return; }
   setTimeout(humTick, 40);
 }
@@ -787,13 +800,13 @@ async function humStop() {
     if (now <= h.t0 + .5) { h.rec.cancel(); $('#humState').textContent = '녹음이 너무 짧아요 — 다시 녹음'; drawRollHum(); return; }
     // 학생은 들리는 박(출력 지연)에 맞춰 부르고, 마이크 소리는 그만큼 늦게 들어온다 → 지연만큼 당긴다
     const lat = Math.min(.15, (c.outputLatency || 0) + (c.baseLatency || 0) + .01);
-    const pre = 30 / h.tempo; // 반 박 먼저부터(살짝 일찍 부른 첫 음도 담게)
+    const pre = 30 / h.tempo + h.P * 15 / h.tempo; // 반 박 먼저부터(살짝 일찍 부른 첫 음도 담게) + 못갖춘마디 자리
     const pcm = await h.rec.finish(h.t0 - pre + lat, now + lat), sr = h.rec.sampleRate;
     const tr = await HUM.transcribe(pcm, sr, p => { $('#humState').textContent = `음 높이를 찾는 중… ${Math.round(p * 100)}%`; });
     const tu = 60 / h.tempo / 4, off = h.from * C.BAR;
     const events = tr.notes.map(n => ({ p: n.p, v: n.v, t: +(n.t - pre + off * tu).toFixed(4), d: +n.d.toFixed(4) }));
     const endU = Math.min(units(), Math.ceil((off + (now - h.t0) / tu) / C.BAR) * C.BAR);
-    const notes = C.quantize(events, h.tempo, S.grid || 2, units()).filter(n => n.s >= off && n.s < endU);
+    const notes = C.quantize(events, h.tempo, S.grid || 2, units()).filter(n => n.s >= off - h.P && n.s < endU); // 여린내기 음도
     $('#humState').textContent = 'MP3를 만드는 중…';
     const mp3 = await SND.encodeMp3([HUM.normalize(pcm)], sr, 128);
     if (humOut && humOut.url) URL.revokeObjectURL(humOut.url);
@@ -965,51 +978,175 @@ $('#noteTools').addEventListener('click', e => {
   save(); r4();
 });
 
-// ── 5 가사 붙이기 ──
-function r5() {
-  const bars = totalBars();
+// ── 5 가사 붙이기 ── (v38: 쉽게 — 줄마다 노랫말 바로 고치기 · 자동 맞추기 · 줄 듣기, 음표 칸을 누르면 그 자리에서 고치는 단추)
+const lineNotes = li => S.melody.filter(n => n.p != null && n.s >= C.lineStart(li) && n.s < C.lineStart(li + 1)).sort((a, b) => a.s - b.s);
+const onBeat = u => { const b = C.barOf(u); return C.beatStarts().includes(u - C.barStart(b)); };
+// 음 나누기: 같은 음 둘로(앞을 길게) — 글자 하나를 더 받을 자리
+function splitNote(n) {
+  if (!n || n.d < 2) return null;
+  const b2 = Math.floor(n.d / 2), a = n.d - b2;
+  n.d = a; const m = { ...n, id: C.uid(), s: n.s + a, d: b2, lx: 'n' };
+  S.melody.push(m); S.melody.sort((x, y) => x.s - y.s); return m;
+}
+// 음 합치기: 뒤 음을 앞 음 길이에 더한다(사이 쉼표까지) — 글자 자리 하나가 줄어든다
+function mergeInto(prev, n) { prev.d = n.s + n.d - prev.s; S.melody = S.melody.filter(x => x !== n); }
+// 한 줄 맞추기 — 글자가 남으면 split(긴 음 나누기)·pair(한 음에 두 글자), 음표가 남으면 ext(앞 글자 늘이기)·merge(음 합치기)
+function fitLine(li, how) {
+  const want = C.syllables(S.lyrics[li] ? S.lyrics[li].text : '').length;
+  let ns = lineNotes(li); if (!ns.length || !want) return null;
+  ns.forEach(n => { n.lx = 'n'; });
+  let k = want - ns.length; const did = { split: 0, pair: 0, ext: 0, merge: 0 };
+  if (k > 0) {
+    if (how === 'split') while (k > 0) {
+      const last = ns[ns.length - 1];
+      const c = ns.filter(n => n.d >= (n === last ? 4 : 2)).sort((x, y) => (y === last ? y.d / 2 : y.d) - (x === last ? x.d / 2 : x.d) || x.s - y.s)[0];
+      if (!c) break; splitNote(c); ns = lineNotes(li); ns.forEach(n => { n.lx = 'n'; }); k--; did.split++;
+    }
+    for (const n of [...ns].sort((x, y) => y.d - x.d || x.s - y.s)) { if (k <= 0) break; n.lx = 'd'; k--; did.pair++; }
+  } else if (k < 0) {
+    k = -k;
+    if (how === 'merge') while (k > 0) {
+      ns = lineNotes(li); if (ns.length < 2) break;
+      const c = ns.slice(1).map((n, i) => ({ n, prev: ns[i], sc: (n.p === ns[i].p ? 3 : 0) + (onBeat(n.s) ? 0 : 1) - n.d / 16 })).sort((x, y) => y.sc - x.sc)[0];
+      mergeInto(c.prev, c.n); k--; did.merge++;
+    }
+    else {
+      const c = ns.slice(1).map((n, i) => ({ n, sc: (onBeat(n.s) ? 0 : 2) + (n.d <= 2 ? 1 : 0) + (i + 1) / ns.length })).sort((x, y) => y.sc - x.sc);
+      for (const x of c) { if (k <= 0) break; x.n.lx = 'e'; k--; did.ext++; }
+    }
+  }
+  return { left: k, did };
+}
+const fitSay = d => [d.split && `긴 음 ${d.split}개를 나눠`, d.pair && `${d.pair}개 음에 두 글자를`, d.ext && `${d.ext}개 음에 앞 글자를 늘여`, d.merge && `음 ${d.merge}개를 합쳐`].filter(Boolean).join(' · ');
+let r5T = null;
+function r5() { r5Score(); r5Lines(); }
+function r5Score() {
+  clearTimeout(r5T); r5T = null;
   const mv = SC.melodyVoice(S.melody, S.lyrics, null);
-  SC.renderAbc($('#score5'), SC.buildAbc({ tempo: S.tempo, key: S.key, bars, perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [mv] }));
-  const { map, report } = mv.lyrics;
-  const sorted = [...S.melody].filter(n => n.p != null).sort((a, b) => a.s - b.s);
+  SC.renderAbc($('#score5'), SC.buildAbc({ tempo: S.tempo, key: S.key, bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [mv] }));
+}
+function r5Lines() {
+  const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('lyin') ? { li: ae.dataset.li, a: ae.selectionStart, b: ae.selectionEnd } : null;
+  const { map, report } = C.lyricFlow(S.melody, S.lyrics);
   $('#lyEdit').innerHTML = S.lyrics.map((l, li) => {
-    const ns = sorted.filter(n => n.s >= C.lineStart(li) && n.s < C.lineStart(li + 1));
-    const syl = C.syllables(l.text);
-    const rep = report[li];
-    const cells = ns.map(n => {
+    const ns = lineNotes(li), rep = report[li] || { ok: true, syl: 0, slots: 0, extra: [] };
+    const diff = rep.syl - rep.slots;
+    const st = rep.rest ? '반주 마디' : rep.ok ? '✓ 맞음' : !rep.syl ? '노랫말이 비어 있어요' : !ns.length ? '음표가 없어요' : diff > 0 ? `글자 ${diff}개 남음` : `음표 ${-diff}개 남음`;
+    const cells = ns.map((n, i) => {
       const m = map.get(n.id) || { kind: 'none', text: '' };
       let lab = '';
-      if (m.kind === 'ext') lab = '<span class="ext">⌒</span>';
+      if (m.kind === 'ext') lab = '<span class="ext" title="앞 글자를 늘여 부르는 음">⌒</span>';
       else if (m.kind === 'syl') lab = [...m.text].map((ch, k) => `<span class="sy" data-li="${li}" data-j="${m.idx + k}">${esc(ch)}</span>`).join('');
-      else if (m.kind === 'skip') lab = '<span class="ext" title="글자 없이 건너뛰는 음(가사 입력에서 비움) — 보통으로 되돌릴 수 있어요">·</span>';
-      else lab = '<span class="miss">?</span>';
-      const barStart = n.s % C.BAR === 0 || ns.indexOf(n) === 0 || Math.floor(n.s / C.BAR) !== Math.floor(ns[ns.indexOf(n) - 1].s / C.BAR);
-      return `<div class="cell ${U.lySel === n.id ? 'on' : ''} ${n.lx === 'd' ? 'dbl' : ''} ${barStart ? 'bs' : ''}" data-id="${n.id}" data-li="${li}"><b>${C.solName(n.p, S.key)}</b><small>${durLabel(n.d)}</small><div class="sl">${lab}</div></div>`;
+      else if (m.kind === 'skip') lab = '<span class="ext" title="글자 없이 건너뛰는 음">·</span>';
+      else lab = '<span class="miss" title="붙을 글자가 없어요">?</span>';
+      const bs = i > 0 && C.barOf(n.s) !== C.barOf(ns[i - 1].s);
+      return `<button type="button" class="cell ${U.lySel === n.id ? 'on' : ''} ${n.lx === 'd' ? 'dbl' : ''} ${m.kind === 'none' ? 'nosy' : ''} ${bs ? 'bs' : ''}" data-id="${n.id}" data-li="${li}" aria-label="${C.solName(n.p, S.key)} ${durLabel(n.d)} ${m.text || ''}"><b>${C.solName(n.p, S.key)}</b><small>${durLabel(n.d)}</small><span class="sl">${lab}</span></button>`;
     }).join('');
-    const extra = rep && rep.extra.length ? `<div class="over">남은 글자 ${rep.extra.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : '';
-    return `<div class="lyline ${rep && rep.ok ? 'ok' : 'bad'}${rep && rep.rest ? ' rest' : ''}"><div class="lh"><b>${li + 1}줄</b><span>${li * LB() + 1}–${li * LB() + LB()}마디</span><span class="tx">${rep && rep.rest ? '반주 마디' : esc(syl.join(' '))}</span></div><div class="cells">${cells || `<span class="empty">${rep && rep.rest ? '노랫말과 음표가 없는 반주 마디예요(전주·간주·후주)' : '이 마디에 음표가 없어요'}</span>`}</div>${extra}</div>`;
-  }).join('');
+    const extra = rep.extra && rep.extra.length ? `<div class="over">남은 글자 ${rep.extra.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : '';
+    const fix = !rep.ok && ns.length && rep.syl ? (diff > 0
+      ? `<div class="lyfix" data-li="${li}"><span>글자가 <b>${diff}개</b> 남아요</span><button type="button" data-fit="split" title="긴 음을 같은 음 둘로 나눠 글자 자리를 만들어요">✂ 긴 음 나눠 넣기</button><button type="button" data-fit="pair" title="음 하나에 글자 둘을 붙여요">한 음에 두 글자</button><small>또는 위 칸에서 낱말을 줄여요</small></div>`
+      : `<div class="lyfix" data-li="${li}"><span>음표가 <b>${-diff}개</b> 남아요</span><button type="button" data-fit="ext" title="앞 글자를 다음 음까지 늘여 불러요(⌒)">⌒ 앞 글자 늘이기</button><button type="button" data-fit="merge" title="음 둘을 하나로 합쳐요">음 합치기</button><small>또는 위 칸에 낱말을 더해요</small></div>`) : '';
+    return `<div class="lyline ${rep.ok ? 'ok' : 'bad'}${rep.rest ? ' rest' : ''}" data-li="${li}">
+      <div class="lh"><b>${li + 1}줄</b><span class="bars">${li * LB() + 1}–${li * LB() + LB()}마디</span>
+        <input class="lyin" data-li="${li}" value="${esc(l.text)}" maxlength="40" placeholder="이 줄 노랫말을 써요" aria-label="${li + 1}줄 노랫말" autocomplete="off">
+        ${ns.length ? `<button type="button" class="lyplay" data-play="${li}" title="이 줄 듣기">▶</button>` : ''}<em class="lyst">${st}</em></div>
+      <div class="cells">${cells || `<span class="empty">${rep.rest ? '노랫말·음표 없음 · 반주 마디' : '이 줄에 음표가 없어요 — 3·4단계에서 음을 넣어요'}</span>`}</div>${extra}${fix}</div>`;
+  }).join('') + '<div class="lypop" id="lyPop" hidden role="menu"></div>';
+  if (keep) { const i = $(`#lyEdit .lyin[data-li="${keep.li}"]`); if (i) { i.focus(); try { i.setSelectionRange(keep.a, keep.b); } catch (x) { } } }
+  const bad = report.filter(r => !r.ok).length;
+  $('#lyFitAll').hidden = !bad;
   $('#lyCheck').innerHTML = report.map(r => {
     const diff = r.syl - r.slots;
     const why = r.rest ? '✓ 반주 마디' : r.ok ? '✓ 맞음' : r.syl === 0 ? '노랫말이 비어 있어요' : diff > 0 ? `글자가 ${diff}개 남아요` : `음표 칸이 ${-diff}개 남아요`;
-    return `<li class="${r.ok ? 'ok' : 'bad'}"><b>${r.line + 1}줄</b><span>${r.rest ? '노랫말·음표 없음' : `글자 ${r.syl} · 음표 칸 ${r.slots}`}</span><em>${why}</em></li>`;
+    return `<li class="${r.ok ? 'ok' : 'bad'}" data-go="${r.line}" tabindex="0" role="button"><b>${r.line + 1}줄</b><span>${r.rest ? '노랫말·음표 없음' : `글자 ${r.syl} · 음표 칸 ${r.slots}`}</span><em>${why}</em></li>`;
   }).join('') + (report.some(r => r.syl) && report.every(r => r.ok) ? '<li class="done">모든 줄이 맞아요. 가사가 붙은 악보가 완성됐어요 → AI 편곡으로</li>' : '');
+  if (U.lySel && $(`#lyEdit .cell[data-id="${U.lySel}"]`)) lyPop(U.lySel); else U.lySel = null;
 }
+// 음표 칸을 누르면 바로 밑에 고치는 단추
+function lyPop(id) {
+  const pop = $('#lyPop'), c = $(`#lyEdit .cell[data-id="${id}"]`), n = S.melody.find(x => x.id === id);
+  if (!pop || !c || !n) { if (pop) pop.hidden = true; return; }
+  const li = +c.dataset.li, ns = lineNotes(li), i = ns.indexOf(n), lx = n.lx || 'n';
+  const B = (op, txt, tip, dis, on) => `<button type="button" data-op="${op}" title="${tip}" ${dis ? 'disabled' : ''} class="${on ? 'on' : ''}">${txt}</button>`;
+  pop.innerHTML = `<div class="lp-h"><b>${C.solName(n.p, S.key)} · ${durLabel(n.d)}</b><small>${li + 1}줄 ${i + 1}째 음</small><button type="button" class="lp-x" data-op="close" aria-label="닫기">✕</button></div>
+    <div class="lp-g"><span>이 음에 붙는 글자</span>${B('n', '한 글자', '보통 — 음 하나에 글자 하나 (N)', false, lx === 'n')}${B('d', '두 글자', '이 음에 글자 둘을 붙여요 — 글자가 남을 때 (D)', false, lx === 'd')}${B('e', '⌒ 앞 글자 늘이기', '앞 글자를 이 음까지 늘여 불러요 — 음표가 남을 때 (E)', i === 0, lx === 'e')}${B('x', '글자 없이', '이 음은 글자 없이 건너뛰어요 (X)', false, lx === 'x')}</div>
+    <div class="lp-g"><span>음표 바꾸기</span>${B('split', '✂ 음 나누기', '같은 음 둘로 나눠 글자 자리를 하나 더 만들어요 (S)', n.d < 2)}${B('merge', '앞 음과 합치기', '이 음을 앞 음에 합쳐 글자 자리를 하나 줄여요 (M)', i === 0)}</div>
+    <p class="lp-k">← → 다른 음 · Esc 닫기</p>`;
+  pop.hidden = false;
+  const box = $('#lyEdit').getBoundingClientRect(), r = c.getBoundingClientRect();
+  pop.style.top = (r.bottom - box.top + 6) + 'px';
+  pop.style.left = Math.max(0, Math.min(box.width - pop.offsetWidth, r.left - box.left)) + 'px';
+}
+function lySelect(id, sound = true) {
+  U.lySel = id; $$('#lyEdit .cell').forEach(x => x.classList.toggle('on', x.dataset.id === id));
+  if (!id) { const p = $('#lyPop'); if (p) p.hidden = true; return; }
+  lyPop(id);
+  const n = S.melody.find(x => x.id === id);
+  if (n && sound) { const c = SND.audio(); SND.voice(c, SND.master, 'voice', n.p, c.currentTime + .01, .3, .8); }
+}
+function lyOp(op) {
+  const n = S.melody.find(x => x.id === U.lySel); if (!n) return;
+  const li = C.lineOf(n.s), ns = lineNotes(li), i = ns.indexOf(n);
+  if (op === 'close') return lySelect(null);
+  if ((op === 'e' || op === 'merge') && i <= 0) return toast(op === 'e' ? '줄의 첫 음은 앞 글자를 늘일 수 없어요' : '줄의 첫 음은 앞 음과 합칠 수 없어요');
+  if (op === 'split' && n.d < 2) return toast('16분음표는 더 나눌 수 없어요');
+  pushHist();
+  if (['n', 'd', 'e', 'x'].includes(op)) n.lx = op;
+  if (op === 'split') splitNote(n);
+  if (op === 'merge') { mergeInto(ns[i - 1], n); U.lySel = ns[i - 1].id; }
+  save(); r5Lines(); r5Soon();
+}
+const r5Soon = () => { clearTimeout(r5T); r5T = setTimeout(r5Score, 250); };
 $('#lyEdit').addEventListener('click', e => {
+  const op = e.target.closest('#lyPop [data-op]'); if (op) return lyOp(op.dataset.op);
+  const fit = e.target.closest('[data-fit]');
+  if (fit) {
+    const li = +fit.closest('.lyfix').dataset.li; pushHist();
+    const r = fitLine(li, fit.dataset.fit); if (!r) { U.hist.pop(); return; }
+    save(); r5Lines(); r5Soon();
+    return toast(`${li + 1}줄: ${fitSay(r.did) || '그대로'}${r.left > 0 ? ` 맞췄지만 글자가 아직 ${r.left}개 남아요 — 낱말을 줄여요` : ' 맞췄어요'} · 되돌리기로 돌아갈 수 있어요`);
+  }
+  const pl = e.target.closest('[data-play]'); if (pl) return lyPlay(+pl.dataset.play, pl);
   const c = e.target.closest('.cell'); if (!c || dragged) return;
-  U.lySel = U.lySel === c.dataset.id ? null : c.dataset.id;
-  $$('#lyEdit .cell').forEach(x => x.classList.toggle('on', x.dataset.id === U.lySel));
+  lySelect(U.lySel === c.dataset.id ? null : c.dataset.id);
 });
-$('#lyTools').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.ly === 'undo') return undo();
-  const n = S.melody.find(x => x.id === U.lySel);
-  if (!n) return toast('먼저 음표 칸을 눌러 골라요');
-  const li = C.lineOf(n.s);
-  const first = S.melody.filter(x => x.p != null && C.lineOf(x.s) === li).sort((a, c) => a.s - c.s)[0];
-  if (b.dataset.ly === 'e' && first === n) return toast('줄의 첫 음은 앞 글자를 늘일 수 없어요');
-  pushHist(); n.lx = b.dataset.ly; save(); r5();
+document.addEventListener('pointerdown', e => { if (U.step === 5 && U.lySel && !e.target.closest('#lyEdit .cell, #lyPop')) lySelect(null); });
+// 줄 노랫말 바로 고치기(2단계와 같은 가사)
+$('#lyEdit').addEventListener('input', e => {
+  const i = e.target.closest('.lyin'); if (!i) return;
+  S.lyrics[+i.dataset.li].text = i.value.slice(0, 40); save(); r5Lines(); r5Soon();
 });
+$('#lyEdit').addEventListener('keydown', e => { if (e.target.closest('.lyin') && e.key === 'Enter') { e.preventDefault(); const nx = $(`#lyEdit .lyin[data-li="${+e.target.dataset.li + 1}"]`); if (nx) nx.focus(); else e.target.blur(); } });
+document.addEventListener('keydown', e => {
+  if (U.step !== 5 || !U.lySel || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input,textarea,select,dialog'))) return;
+  const all = $$('#lyEdit .cell'), i = all.findIndex(x => x.dataset.id === U.lySel);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const t = all[i + (e.key === 'ArrowRight' ? 1 : -1)]; if (t) { lySelect(t.dataset.id); t.scrollIntoView({ block: 'nearest' }); } return; }
+  if (e.key === 'Escape') return lySelect(null);
+  const op = { KeyN: 'n', KeyD: 'd', KeyE: 'e', KeyX: 'x', KeyS: 'split', KeyM: 'merge' }[e.code];
+  if (op) { e.preventDefault(); lyOp(op); }
+});
+// 줄 듣기 — 부르는 음표 칸에 불이 들어온다
+function lyPlay(li, btn) {
+  playWith(btn, [{ inst: 'voice', notes: S.melody }], { from: C.lineStart(li), to: C.lineStart(li + 1) });
+  const tick = () => {
+    const pos = SND.position(), cells = $$(`#lyEdit .cell[data-li="${li}"]`);
+    if (pos == null || !SND.isPlaying()) { cells.forEach(x => x.classList.remove('now')); return; }
+    cells.forEach(x => { const n = S.melody.find(m => m.id === x.dataset.id); x.classList.toggle('now', !!n && pos >= n.s && pos < n.s + n.d); });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+$('#lyCheck').addEventListener('click', e => { const r = e.target.closest('[data-go]'); if (!r) return; const l = $(`#lyEdit .lyline[data-li="${r.dataset.go}"]`); if (l) { l.scrollIntoView({ behavior: 'smooth', block: 'center' }); l.classList.add('flash'); setTimeout(() => l.classList.remove('flash'), 1200); } });
+$('#lyFitAll').onclick = () => {
+  const { report } = C.lyricFlow(S.melody, S.lyrics);
+  const bad = report.filter(r => !r.ok && !r.rest && r.syl && lineNotes(r.line).length);
+  if (!bad.length) return toast('맞출 줄이 없어요 — 노랫말이 빈 줄은 위 칸에 써요');
+  pushHist(); let left = 0;
+  bad.forEach(r => { const x = fitLine(r.line, r.syl > r.slots ? 'split' : 'ext'); if (x) left += Math.max(0, x.left); });
+  save(); lySelect(null); r5();
+  toast(`${bad.length}줄을 맞췄어요 — 글자가 남으면 긴 음을 나누고, 음표가 남으면 앞 글자를 늘였어요${left ? ` · 글자가 아직 ${left}개 남은 줄은 낱말을 줄여요` : ''} · 줄마다 ▶로 들어 보고, 되돌리기로 돌아갈 수 있어요`);
+};
+$('#lyUndo').onclick = () => { undo(); };
 // 끌어 놓기
 let drag = null, dragged = false;
 $('#lyEdit').addEventListener('pointerdown', e => {

@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=37">
+<link rel="stylesheet" href="app.css?v=38">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -245,24 +245,25 @@
 
 <!-- 5 가사 붙이기 -->
 <section class="step" data-step="5" aria-labelledby="h5" hidden>
-  <div class="step-head"><p class="kicker">STEP 5 · 2차시 10분</p><h1 id="h5">가사 붙이기</h1><p class="one">음표 아래에 가사가 한 글자씩 붙고, 어긋난 글자는 끌어서 바로잡습니다.</p></div>
+  <div class="step-head"><p class="kicker">STEP 5 · 2차시 10분</p><h1 id="h5">가사 붙이기</h1><p class="one">음표 아래에 가사가 한 글자씩 붙어요. 빨간 줄은 단추 하나로 맞추고, ▶로 들으며 다듬습니다.</p></div>
   <div class="grid2 wide-l">
     <div class="card">
       <div class="h2row"><h2>가사가 붙은 악보</h2><button class="btn ghost sm" type="button" id="playSong5">▶ 노래 들어 보기</button></div>
       <div class="score" id="score5"></div>
-      <h3 class="h3">글자 옮기기 <small>글자를 끌어 원하는 음표 아래에 놓아요 · 태블릿에서도 손가락으로 끌어요</small></h3>
-      <div id="lyEdit" class="ly-edit"></div>
-      <div class="row tools" id="lyTools">
-        <button type="button" data-ly="d">한 음에 두 글자 붙이기</button>
-        <button type="button" data-ly="e">한 글자를 두 음에 늘이기 ⌒</button>
-        <button type="button" data-ly="n">보통으로</button>
-        <button type="button" data-ly="undo">되돌리기</button>
+      <div class="ly-head">
+        <h3 class="h3">글자 맞추기 <small>노랫말 칸에서 낱말을 바로 고치고, 음표 칸을 누르면 고치는 단추가 나와요 · 글자를 끌어 옮겨도 돼요</small></h3>
+        <div class="ly-act"><button class="btn sm" type="button" id="lyFitAll" hidden>✨ 모든 줄 자동 맞추기</button><button class="btn ghost sm" type="button" id="lyUndo">되돌리기</button></div>
       </div>
+      <div id="lyEdit" class="ly-edit"></div>
     </div>
     <div class="card">
       <h2>글자 수 ↔ 음표 수 확인</h2>
       <ul class="lcheck" id="lyCheck"></ul>
-      <div class="fixhow"><b>빨간 줄 고치는 법</b><p><b>음표가 남으면</b> 한 글자를 두 음에 늘이고, <b>글자가 남으면</b> 한 음에 두 글자를 붙이거나 3단계로 돌아가 음을 더해요.</p><p>강세가 있는 글자가 마디 첫 박에 오는지 들어 보세요.</p></div>
+      <div class="fixhow"><b>빨간 줄 고치는 법</b>
+        <p>① <b>낱말 고치기</b> — 줄의 노랫말 칸에서 글자를 줄이거나 더해요.</p>
+        <p>② <b>줄 아래 단추</b> — 글자가 남으면 <b>✂ 긴 음 나눠 넣기</b>·<b>한 음에 두 글자</b>, 음표가 남으면 <b>⌒ 앞 글자 늘이기</b>·<b>음 합치기</b>.</p>
+        <p>③ <b>음표 칸 하나씩</b> — 칸을 누르면 그 음만 고치는 단추가 나와요.</p>
+        <p>줄마다 <b>▶</b>로 들어 보고, 강세가 있는 글자가 마디 첫 박에 오는지 확인해요. 줄을 누르면 그 줄로 가요.</p></div>
     </div>
   </div>
 </section>
@@ -511,6 +512,6 @@
 
 <script src="lib/abcjs-basic-min.js"></script>
 <script src="lib/lame.min.js"></script>
-<script type="module" src="js/app.js?v=37"></script>
+<script type="module" src="js/app.js?v=38"></script>
 </body>
 </html>

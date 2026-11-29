@@ -820,3 +820,45 @@ body.kara-open{overflow:hidden}
   .editor.ed-folded.has-sel .ed-tools>.ed-grp:nth-child(-n+2),.editor.ed-folded.has-sel .ed-tools>.ed-grp:nth-child(4){display:flex}
   .editor.ed-folded.has-sel .ed-tools>.ed-grp.ed-view{display:none}
 }
+
+/* 5단계 가사 붙이기(v38) */
+.ly-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 10px}
+.ly-head .h3{margin:0}
+.ly-act{display:flex;gap:6px;flex-wrap:wrap}
+.ly-edit{position:relative}
+.lyline{transition:box-shadow .3s}
+.lyline.flash{box-shadow:0 0 0 3px var(--gold)}
+.lh{align-items:center}
+.lh .bars{font-size:12px}
+.lyin{flex:1 1 220px;min-width:0;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;font:600 15px var(--kr);color:var(--ink);background:#fff}
+.lyin:focus{outline:2px solid var(--brand);outline-offset:0;border-color:transparent}
+.lyline.bad .lyin{border-color:#e6c4bf}
+.lyplay{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:12px;cursor:pointer;flex:none}
+.lyplay.playing{background:var(--ink);color:#fff;border-color:transparent}
+.lyst{font-style:normal;font-weight:700;font-size:12.5px;color:var(--brand);white-space:nowrap}
+.lyline.bad .lyst{color:var(--red)}
+.lyline.rest .lyst{color:var(--mute)}
+button.cell{font:inherit;color:inherit;margin:0}
+.cell:hover{border-color:var(--brand-2)}
+.cell.nosy .sl{background:var(--red-soft)}
+.cell.now{background:var(--gold-soft);border-color:var(--gold);transform:translateY(-2px)}
+.cell{transition:transform .12s,background .12s}
+.lyfix{margin-top:9px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--red)}
+.lyfix>span{font-weight:600}
+.lyfix button{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--red);background:#fff;color:var(--red);font:700 13px var(--kr);cursor:pointer}
+.lyfix button:hover{background:var(--red);color:#fff}
+.lyfix small{color:var(--mute);font-size:12px}
+.lypop{position:absolute;z-index:30;width:min(390px,100%);background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-3);padding:10px 12px 8px}
+.lp-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.lp-h small{color:var(--mute);font-size:12px}
+.lp-x{margin-left:auto;border:0;background:none;font-size:14px;cursor:pointer;color:var(--mute);padding:4px}
+.lp-g{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 0;border-top:1px solid var(--line-2)}
+.lp-g>span{width:100%;font-size:11.5px;color:var(--mute);font-weight:600}
+.lp-g button{height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:#fff;font:700 13px var(--kr);color:var(--ink);cursor:pointer}
+.lp-g button:hover:not(:disabled){border-color:var(--brand)}
+.lp-g button.on{background:var(--brand);color:#fff;border-color:transparent}
+.lp-g button:disabled{opacity:.4;cursor:not-allowed}
+.lp-k{font-size:11px;color:var(--mute);margin-top:4px}
+.lcheck li[data-go]{cursor:pointer}
+.lcheck li[data-go]:hover b{text-decoration:underline}
+@media (max-width:720px){ .lp-k{display:none} .lyin{flex-basis:100%;order:5} }
