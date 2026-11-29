@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=39';
-import * as SND from './sound.js?v=39';
-import * as MIDI from './midi.js?v=39';
-import * as SC from './score.js?v=39';
-import * as HUM from './hum.js?v=39';
+import * as C from './core.js?v=40';
+import * as SND from './sound.js?v=40';
+import * as MIDI from './midi.js?v=40';
+import * as SC from './score.js?v=40';
+import * as HUM from './hum.js?v=40';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=39';
-import * as PLUS from './plus.js?v=39';
-import * as ORCH from './orch.js?v=39';
-import * as CAM from './cam.js?v=39';
-import * as A2S from './a2s.js?v=39';
-import * as A2Q from './a2q.js?v=39';
-import * as MXL from './mxl.js?v=39';
+import { createEditor, activeEditor } from './editor.js?v=40';
+import * as PLUS from './plus.js?v=40';
+import * as ORCH from './orch.js?v=40';
+import * as CAM from './cam.js?v=40';
+import * as A2S from './a2s.js?v=40';
+import * as A2Q from './a2q.js?v=40';
+import * as MXL from './mxl.js?v=40';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -43,6 +43,7 @@ function num(v, d) { return v !== null && v !== '' && Number.isFinite(+v) ? +v :
 function migrate(x) { // 예전 프로젝트: 악기 고르기 → 편성(인원수)
   // 모양이 어긋난 파일(손으로 고친 파일·다른 판)도 열리게 다듬는다(v37)
   const B = blank();
+  if (!(x.sunoLink && sunoLinkOk(x.sunoLink.url))) delete x.sunoLink; // 수노 곡 링크(v40)는 suno.com 주소만
   x.title = String(x.title ?? '').slice(0, 60); x.group = String(x.group ?? '').slice(0, 60);
   x.tempo = Math.max(40, Math.min(200, Math.round(num(x.tempo, 92))));
   x.lyrics = (Array.isArray(x.lyrics) ? x.lyrics : []).filter(l => l && typeof l === 'object').map(l => ({ ...l, text: String(l.text ?? '').slice(0, 40), chorus: !!l.chorus }));
@@ -288,7 +289,7 @@ function stepDone(i) {
   }
 }
 function refresh() {
-  syncMeter();
+  syncMeter(); sunoLinkUI();
   C.METER.pickup = S.pickup || 0;
   $$('#steps button').forEach(b => { const i = +b.dataset.step; b.classList.toggle('on', i === U.step); b.classList.toggle('done', stepDone(i)); b.setAttribute('aria-current', i === U.step ? 'step' : 'false'); });
   $('#projName').textContent = S.title ? S.title + (S.group ? ' · ' + S.group : '') : '새 창작곡';
@@ -1272,7 +1273,7 @@ const VARN = ['기본 코드', '색채 코드', '빠른 코드 바꿈'];
 $('#genArr').onclick = () => {
   if (!S.melody.length) return toast('먼저 선율을 만들어 주세요 (3단계)');
   if (!ORCH.ENS_ORDER.some(k => S.arr.settings.ens[k])) return toast('편성에서 악기를 하나 이상 골라 주세요');
-  const st = clone(S.arr.settings);
+  const st = { ...clone(S.arr.settings), eng: C.ENGINE }; // 화성 엔진 판을 편곡에 적어 둔다(이미 만든 편곡은 처음 판 그대로)
   const keep = S.arr.versions.filter(v => v.source === 'suno');
   const slots = ['A', 'B', 'C'].filter(id => !keep.some(v => v.id === id));
   const made = slots.map((id, i) => {
@@ -1399,7 +1400,7 @@ $('#hPer').onchange = e => { S.arr.settings.perBar = e.target.value; save(); chi
 $('#reHarm').onclick = () => {
   const v = chordVer(); if (!v) return toast('편곡을 먼저 만들어요');
   const st = S.arr.settings;
-  if (v.source === 'auto') { v.settings = { ...v.settings, range: st.range, perBar: st.perBar }; v.userChords = false; rebuildParts(v, S.melody); }
+  if (v.source === 'auto') { v.settings = { ...v.settings, range: st.range, perBar: st.perBar, eng: C.ENGINE }; v.userChords = false; rebuildParts(v, S.melody); }
   else { const p = sunoPitched(v); v.chords = C.harmonize(p.length ? p : S.melody, v.bars, v.key || S.key, harmOpts()); v.userChords = false; if (v.src) orchSuno(v); }
   if (S.arr.nv && S.arr.nv.of === v.id) S.arr.nv = null;
   save(); versionsUI(); if (U.edVer === v.id) ed6.render();
@@ -1557,7 +1558,7 @@ function buildSuno(first) {
   $('#sMsg').innerHTML = `<b>✓ ${slot} 칸에 악보로 넣었어요</b> · ${G} 단위로 박 맞춤 · ${bars}마디 · ♩=${fmtBpm(bpm)} · ${KN(key)} · 노래 ${vocal ? vocal.length + '음' : '없음'}(${cfg.vstart + 1}마디부터) · 파트 ${parts.length}개${merged > U.suno.tracks.length ? ` · 쪼개진 트랙 ${merged}개를 스템 ${U.suno.tracks.length}개로 합침` : ''}${long}`;
   if (first) { toast('수노 MIDI를 박에 맞춘 악보로 바꿨어요 — 음표를 눌러 고쳐요'); setTimeout(() => $('#edCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); }
 }
-const harmOpts = () => { const st = S.arr.settings; return { pool: ['I', 'ii', 'iii', 'IV', 'V', 'vi'], range: st.range || 'all', perBar: st.perBar && st.perBar !== 'auto' ? +st.perBar : 1, lines: S.lyrics, genre: st.genre, keys: S.keys }; };
+const harmOpts = () => { const st = S.arr.settings; return { pool: ['I', 'ii', 'iii', 'IV', 'V', 'vi'], range: st.range || 'all', perBar: st.perBar && st.perBar !== 'auto' ? +st.perBar : 'flex', eng: C.ENGINE, lines: S.lyrics, genre: st.genre, keys: S.keys }; };
 const isDrum = p => p.inst === 'drums' || p.drum;
 // 수노 편곡의 노래·재료 음 → 코드 다시 붙이기
 function sunoPitched(v) {
@@ -1643,6 +1644,65 @@ document.addEventListener('drop', e => {
   const fs = [...(e.dataTransfer.files || [])]; if (!fs.some(f => /\.(midi?|zip)$/i.test(f.name))) return;
   e.preventDefault(); U.tab = 'suno'; go(6); importSuno(fs);
 });
+// 수노 곡 링크로 듣기(v40) — 2026. 9. 3.부터 수노 내려받기가 제한돼(무료 평생 7번 · 유료 월 20~60곡) 듣기·견주기는 링크로
+//  수노 곡 페이지 주소(suno.com/song/…)면 수노가 내주는 재생기(/embed/)로 이 화면에서, 짧은 링크(suno.com/s/…)는 새 탭으로
+function sunoLinkOk(u) { return typeof u === 'string' && u.length < 300 && /^https:\/\/(www\.)?(suno\.com|app\.suno\.ai)\/[\w\-./?=&%]*$/i.test(u.trim()); }
+function sunoLinkId(u) { const m = String(u || '').match(/suno\.(?:com|ai)\/(?:song|embed)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i); return m ? m[1].toLowerCase() : null; }
+function sunoLinkUI() {
+  const u = (S.sunoLink && S.sunoLink.url) || '', id = sunoLinkId(u);
+  $$('.suno-box').forEach(box => {
+    if (box.dataset.u === u && box.dataset.r) return; // 같은 링크면 다시 그리지 않는다(듣던 곳이 끊기지 않게)
+    box.dataset.u = u; box.dataset.r = '1';
+    const cap = box.querySelector('.suno-cap'), capH = cap ? cap.outerHTML : '';
+    box.innerHTML = capH + `<div class="suno-in"><input type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://suno.com/song/… (수노 곡 → 공유 → 링크 복사)" aria-label="수노 곡 링크" value="${esc(u)}"><button type="button" class="btn sm" data-sn="set">링크 넣기</button>${u ? '<button type="button" class="btn ghost sm" data-sn="clr">지우기</button>' : ''}</div>` +
+      (id ? `<iframe class="suno-frame" src="https://suno.com/embed/${id}" title="수노 곡 듣기" loading="lazy" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe><p class="suno-alt"><a href="https://suno.com/song/${id}" target="_blank" rel="noopener">수노에서 열기 ↗</a> · 재생이 안 되면 수노에서 그 곡이 ‘링크가 있는 사람’에게 열려 있는지 봐요</p>`
+        : u ? `<p class="suno-alt"><a href="${esc(u)}" target="_blank" rel="noopener">수노에서 듣기 ↗ (새 탭)</a> · 짧은 링크(suno.com/s/…)는 이 화면 안에서 재생되지 않아요 — 새 탭에서 연 곡 페이지 주소(suno.com/song/…)를 넣으면 여기서 들어요</p>` : '');
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.suno-box [data-sn]'); if (!b) return;
+  if (b.dataset.sn === 'clr') { delete S.sunoLink; save(); sunoLinkUI(); return toast('수노 링크를 지웠어요'); }
+  const v = b.closest('.suno-box').querySelector('input').value.trim();
+  if (!v) return toast('수노 곡 링크를 붙여 넣어요');
+  if (!sunoLinkOk(v)) { b.closest('.suno-box').querySelector('input').value = (S.sunoLink && S.sunoLink.url) || ''; return toast('suno.com 곡 링크만 넣을 수 있어요 — 수노 곡 → 공유 → 링크 복사'); }
+  S.sunoLink = { url: v }; save(); sunoLinkUI();
+  toast(sunoLinkId(v) ? '수노 곡을 이 화면에서 들을 수 있어요 — 내려받기 횟수는 쓰지 않아요' : '새 탭에서 들을 수 있게 넣었어요 — 곡 페이지 주소를 넣으면 이 화면에서 들어요');
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest && e.target.closest('.suno-box input')) { e.preventDefault(); e.target.closest('.suno-box').querySelector('[data-sn="set"]').click(); } });
+// 실습 자료(v40): 발표자(Premier)가 수노 Studio에서 내보낸 파일을 samples/ 폴더에 올려 두면, 무료 계정 참여자도
+//  내 수노 내려받기 없이 'MIDI 불러오기'·'음원으로 악보 만들기'·'링크 듣기'를 해 본다 — samples/index.json이 없으면 아무것도 보이지 않는다
+//  index.json 꼴: { "items": [ { "title": "우리들의 아침", "link": "https://suno.com/song/…", "midi": "samples/morning.zip", "mp3": "samples/morning.mp3", "vox": "samples/morning_vocals.mid", "note": "…" } ] }
+const SAMPLES = { list: [] };
+const smpPath = p => typeof p === 'string' && /^samples\/[\w\-.() 가-힣]+\.(zip|midi?|mp3|wav|m4a)$/i.test(p) ? p : '';
+async function loadSamples() {
+  try {
+    const r = await fetch('samples/index.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const j = await r.json();
+    SAMPLES.list = (Array.isArray(j.items) ? j.items : []).filter(x => x && typeof x.title === 'string' && x.title.trim()).slice(0, 12)
+      .map(x => ({ title: x.title.trim().slice(0, 40), note: String(x.note || '').slice(0, 120), link: sunoLinkOk(x.link) ? x.link.trim() : '', midi: smpPath(x.midi), mp3: smpPath(x.mp3), vox: smpPath(x.vox) }));
+    sampleUI();
+  } catch (e) { }
+}
+function sampleUI() {
+  $$('.ls-samples').forEach(box => {
+    const k = box.dataset.ctx, items = SAMPLES.list.filter(x => (k === 'midi' ? x.midi : k === 'mp3' ? x.mp3 : x.link));
+    box.hidden = !items.length; if (!items.length) return;
+    box.innerHTML = `<p class="smp-h">📦 실습 자료 <small>${k === 'link' ? '누르면 그 곡 링크가 들어가요' : '발표자가 미리 받아 둔 파일 — 내 수노 내려받기를 쓰지 않아요'}</small></p><div class="smp-row">${items.map(x => `<button type="button" class="btn ghost sm" data-smp="${SAMPLES.list.indexOf(x)}" data-k="${k}"${x.note ? ` title="${esc(x.note)}"` : ''}>${esc(x.title)}</button>`).join('')}</div>`;
+  });
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-smp]'); if (!b) return;
+  const x = SAMPLES.list[+b.dataset.smp], k = b.dataset.k; if (!x) return;
+  const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(p); const bl = await r.blob(); return new File([bl], p.split('/').pop(), { type: bl.type }); };
+  if (x.link) { S.sunoLink = { url: x.link }; save(); sunoLinkUI(); }
+  if (k === 'link') return toast(`‘${x.title}’ 원곡을 이 화면에서 들어요`);
+  b.disabled = true; toast(`‘${x.title}’ 실습 자료를 불러오는 중…`);
+  try {
+    if (k === 'midi') { if (!$('#sName').value.trim()) $('#sName').value = x.title.slice(0, 20); await importSuno([await get(x.midi)]); }
+    else { await a2sSet(await get(x.mp3), 'mix'); if (x.vox) await a2sSet(await get(x.vox), 'vox'); }
+  } catch (err) { toast('실습 자료를 불러오지 못했어요 — 인터넷 연결을 확인해요'); } finally { b.disabled = false; }
+});
+loadSamples();
 $('#sAudio').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   const slot = $('#sSlot').value === 'auto' ? (U.edVer || autoSlot()) : $('#sSlot').value;
@@ -1981,6 +2041,8 @@ function validDec() {
 $('#saveDec').onclick = () => {
   const v = chosen(), bar = U.bar; if (!v || bar == null || !U.pick) return;
   const why = $('#why').value.trim(), who = $('#who').value;
+  const was = S.decisions[bar];
+  if (was && was.choice === U.pick && was.why === why && was.who === who) { U.pick = null; U.whyBar = null; r7(); return toast(`${bar + 1}마디는 이미 이렇게 정해 두었어요`); } // 같은 결정을 두 번 눌러도 기록이 겹치지 않게
   const d = diffs().find(x => x.bar === bar);
   pushHist();
   const a = bar * C.BAR, b = a + C.BAR;
@@ -2026,6 +2088,10 @@ function fullVoices(melody) {
   const voices = [{ ...mv, sub: 'Voc.', notes: melody, editable: true, inst: 'melody', lyricsTarget: true, dyn: parts.length ? vdyn : [] }];
   const chSym = chords ? chords.map(c => ({ s: c.s, name: c.name })) : null;
   parts.forEach((p, i) => voices.push(partVoice(p, i, !locked, null, chSym)));
+  if (S.ana && chords && chords.length) { // 화성 분석(로마 숫자): 맨 아래 음높이 보표(베이스) 밑에
+    let k = voices.length - 1; while (k > 0 && voices[k].drum) k--;
+    if (k > 0) voices[k] = { ...voices[k], analysis: C.analysisOf(chords, S.key, !!S.minor) };
+  }
   return { voices, parts, chords, intro: intro || 0, sections: parts.length ? sections : null };
 }
 // 악보 머리: 제목·부제·지은이·빠르기 말·편성 줄
@@ -2145,13 +2211,20 @@ function r8() {
   fitBars();
   { const v = chosen(); if (v && v.source === 'suno' && (v.synced || 0) < 3 && S.melody.length) { syncAuto(v, true); v.synced = 3; save(); } } // 노래·반주 어긋남을 한 번 살펴 맞춘다(v30: 박 격자·수노 마디·못갖춘마디도) // 노래·반주 어긋남을 한 번 살펴 맞춘다
   syncUI();
-  ed8.render(); keyCtl($('#etKey8'), S.key);
+  ed8.render(); keyCtl($('#etKey8'), S.key); anaCtl();
   $('#scoreInfo').textContent = info8(); $('#h8score').textContent = isOrch() ? '관현악 총보' : chosen() ? '밴드 총보' : '노래 악보';
   const v = chosen();
   $$('.vlab').forEach(x => { x.textContent = vlab(v) === 'AI' ? 'AI' : '편곡'; });
   $('#playFirst').disabled = !v; stat('#stat8'); reflectUI();
 }
 const scoreStart = fv => (fv.intro ? -fv.intro * C.BAR : -(S.pickup || 0));
+// 화성 분석 보기(로마 숫자 · 자리바꿈 숫자 · 부속화음 · 전조한 곳의 조 이름)
+function anaCtl() {
+  const box = $('#etAna8'); if (!box) return;
+  const v = chosen(); box.hidden = !v;
+  box.innerHTML = `<span class="et-l">화성 분석</span><button type="button" data-ana aria-pressed="${!!S.ana}" title="베이스 보표 아래에 로마 숫자로 화음의 기능을 적어요 — V6/5/V(부속 딸림) · ♭VI(빌려온 화음) · N6 · Ger+6 · 조가 바뀌는 곳에는 조 이름">${S.ana ? '로마 숫자 숨기기' : '로마 숫자 보기'}</button>`;
+}
+$('#etAna8').addEventListener('click', e => { if (!e.target.closest('[data-ana]')) return; S.ana = !S.ana; save(); ed8.render(); anaCtl(); toast(S.ana ? '총보 맨 아래 보표 밑에 화성 분석(로마 숫자)을 적었어요' : '화성 분석을 숨겼어요'); });
 function exportParts() {
   const fv = fullVoices(S.melody), { parts, chords } = fv;
   const flow = C.lyricFlow(S.melody, S.lyrics);
@@ -2244,7 +2317,7 @@ $('#playFinal').onclick = e => {
 };
 // 고친 선율(노래 마디 수)에 맞춰 합주를 새로 짠다 — 자동 편곡은 그 설정 그대로, 수노 편곡은 지금 편성·장르로
 function makeNv(v) {
-  const auto = v.source === 'auto', st = auto ? v.settings : { ...clone(S.arr.settings), intro: Math.min(4, sunoIntro(v) || S.arr.settings.intro || 2) };
+  const auto = v.source === 'auto', st = auto ? v.settings : { ...clone(S.arr.settings), eng: C.ENGINE, intro: Math.min(4, sunoIntro(v) || S.arr.settings.intro || 2) };
   const r = C.arrange(S.melody, S.lyrics, S.key, st, auto ? v.variant : 0, auto && v.userChords ? v.chords : null);
   S.arr.nv = { of: v.id, parts: r.parts, chords: r.chords, intro: r.intro, sections: r.sections, bars: r.bars, mel: melSig() };
   syncNv(); return r;
@@ -2277,6 +2350,7 @@ $('#newVer').onclick = () => {
 async function packShare() {
   const v = chosen();
   const o = { u: S.pickup || 0, mt: S.meter && S.meter !== '4/4' ? S.meter : undefined, lb: S.lineBars || undefined, ms: S.meters && S.meters.length ? S.meters.map(x => [x.bar, x.meter, x.one ? 1 : 0]) : undefined, ks: S.keys && S.keys.length ? S.keys.map(x => [x.bar, x.key, x.minor ? 1 : 0]) : undefined, mi: S.minor ? 1 : undefined, t: S.title, g: S.group, k: S.key, b: S.tempo, l: S.lyrics.map(l => [l.text, l.chorus ? 1 : 0]), m: S.melody.map(n => [n.p, n.s, n.d, n.lx === 'n' ? 0 : n.lx]) };
+  if (S.sunoLink && sunoLinkOk(S.sunoLink.url)) o.sl = S.sunoLink.url; // 수노 원곡 링크(v40) — 받은 기기에서도 내려받기 없이 듣기
   if (v && v.source === 'auto') { o.a = { s: v.settings, v: v.variant }; if (v.userChords) o.a.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '', c.mi ? 1 : 0]); }
   else if (v) o.c = v.chords.map(c => [c.s, c.d, c.r, c.q, c.b ?? null, c.deg || '', c.k || '', c.mi ? 1 : 0]);
   const bytes = new TextEncoder().encode(JSON.stringify(o));
@@ -2322,6 +2396,7 @@ async function viewer(hash) {
   const sec = document.createElement('section'); sec.className = 'step view'; sec.id = 'viewer';
   sec.innerHTML = `<div class="step-head"><p class="kicker">태블릿으로 보기 · 받은 악보</p><h1>${esc(o.t || '우리 노래')}</h1><p class="one">${esc(o.g || '')} · ${C.meterLabel(o.mt || '4/4')} · ${tempoLabel(o.b)} · ${C.keyName(o.k, !!o.mi)}</p></div>
     <div class="card"><div class="row"><button class="btn" type="button" id="vPlay">▶ 반주와 함께 듣기</button><button class="btn ghost" type="button" id="vSing">▶ 노래만 듣기</button><button class="btn ghost" type="button" id="vTake">이 기기에서 이어서 고치기</button></div>
+    ${sunoLinkOk(o.sl) && sunoLinkId(o.sl) ? `<p class="suno-cap">🎵 수노 원곡</p><iframe class="suno-frame" src="https://suno.com/embed/${sunoLinkId(o.sl)}" title="수노 곡 듣기" loading="lazy" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>` : sunoLinkOk(o.sl) ? `<p class="suno-alt"><a href="${esc(o.sl)}" target="_blank" rel="noopener">🎵 수노 원곡 듣기 ↗</a></p>` : ''}
     <ol class="vlyr">${lyrics.map(l => `<li class="${l.chorus ? 'chorus' : ''}">${esc(l.text)}</li>`).join('')}</ol>
     <div class="score full" id="vScore"></div></div>`;
   $('#main').prepend(sec);
@@ -2335,6 +2410,7 @@ async function viewer(hash) {
   $('#vTake').onclick = () => ask('받은 악보를 이 기기의 작업 곡으로 가져올까요? 이 기기에 있던 곡은 작업 기록에 남겨 둡니다.', () => {
     autoSnap('받은 악보 가져오기 전'); S = blank(); Object.assign(S, { title: o.t, group: o.g, key: o.k, tempo: o.b, pickup: o.u || 0, lyrics, melody, made: true, keys: (o.ks || []).map(([bar, key, mi]) => ({ bar, key, ...(mi ? { minor: true } : {}) })), minor: !!o.mi, meters: (o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) })), ...(o.mt ? { meter: o.mt } : {}), ...(o.lb ? { lineBars: o.lb } : {}) });
     if (o.a) S.arr.settings = { ...S.arr.settings, ...o.a.s };
+    if (sunoLinkOk(o.sl)) S.sunoLink = { url: o.sl };
     save(); history.replaceState(null, '', location.pathname); location.reload();
   }, '가져오기');
   return true;
