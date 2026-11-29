@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=36';
-import * as SND from './sound.js?v=36';
-import * as MIDI from './midi.js?v=36';
-import * as SC from './score.js?v=36';
-import * as HUM from './hum.js?v=36';
+import * as C from './core.js?v=37';
+import * as SND from './sound.js?v=37';
+import * as MIDI from './midi.js?v=37';
+import * as SC from './score.js?v=37';
+import * as HUM from './hum.js?v=37';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=36';
-import * as PLUS from './plus.js?v=36';
-import * as ORCH from './orch.js?v=36';
-import * as CAM from './cam.js?v=36';
-import * as A2S from './a2s.js?v=36';
-import * as A2Q from './a2q.js?v=36';
-import * as MXL from './mxl.js?v=36';
+import { createEditor, activeEditor } from './editor.js?v=37';
+import * as PLUS from './plus.js?v=37';
+import * as ORCH from './orch.js?v=37';
+import * as CAM from './cam.js?v=37';
+import * as A2S from './a2s.js?v=37';
+import * as A2Q from './a2q.js?v=37';
+import * as MXL from './mxl.js?v=37';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -37,8 +37,23 @@ function load() {
   try { const j = JSON.parse(localStorage.getItem(STORE) || 'null'); if (j && j.v === 1) return Object.assign(blank(), j); } catch (e) { }
   return null;
 }
-let S = migrate(load() || blank());
+// 저장된 프로젝트가 깨져 있어도 앱은 열린다(v37): 깨진 것은 따로 두고 새로 시작
+let S = (() => { try { return migrate(load() || blank()); } catch (e) { try { localStorage.setItem(STORE + '-broken', localStorage.getItem(STORE) || ''); } catch (x) { } setTimeout(() => toast('저장된 작업을 읽지 못해 새로 시작했어요 — 프로젝트 파일이 있으면 메뉴 → 열기'), 800); return migrate(blank()); } })();
+function num(v, d) { return v !== null && v !== '' && Number.isFinite(+v) ? +v : d; }
 function migrate(x) { // 예전 프로젝트: 악기 고르기 → 편성(인원수)
+  // 모양이 어긋난 파일(손으로 고친 파일·다른 판)도 열리게 다듬는다(v37)
+  const B = blank();
+  x.title = String(x.title ?? '').slice(0, 60); x.group = String(x.group ?? '').slice(0, 60);
+  x.tempo = Math.max(40, Math.min(200, Math.round(num(x.tempo, 92))));
+  x.lyrics = (Array.isArray(x.lyrics) ? x.lyrics : []).filter(l => l && typeof l === 'object').map(l => ({ ...l, text: String(l.text ?? '').slice(0, 40), chorus: !!l.chorus }));
+  if (!x.lyrics.length) x.lyrics = B.lyrics;
+  x.melody = (Array.isArray(x.melody) ? x.melody : []).filter(n => n && Number.isFinite(+n.s) && +n.s >= 0 && Number.isFinite(+n.d) && +n.d > 0 && (n.p == null || (Number.isFinite(+n.p) && n.p >= 0 && n.p <= 127)))
+    .map((n, i) => ({ ...n, s: +n.s, d: +n.d, p: n.p == null ? null : +n.p, id: n.id || C.uid() }));
+  if (!x.arr || typeof x.arr !== 'object') x.arr = B.arr;
+  x.arr.settings = { ...B.arr.settings, ...(x.arr.settings && typeof x.arr.settings === 'object' ? x.arr.settings : {}) };
+  if (!Array.isArray(x.arr.versions)) x.arr.versions = [];
+  for (const k of ['reflect', 'roles', 'decisions']) if (!x[k] || typeof x[k] !== 'object') x[k] = B[k];
+  if (!Array.isArray(x.log)) x.log = [];
   const st = x.arr.settings;
   if (!st.ens) st.ens = C.ensFromInst(st.inst);
   if (st.intro == null) st.intro = 2;
@@ -59,7 +74,10 @@ const U = { step: S.step || 1, sel: null, lySel: null, hist: [], rec: null, bar:
 let saveT = null;
 function save() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => {
+  saveT = setTimeout(saveNow, 300);
+}
+function saveNow() {
+    clearTimeout(saveT); saveT = null;
     S.step = U.step;
     const data = JSON.stringify(S);
     for (let k = 0; k < 12; k++) {
@@ -68,8 +86,20 @@ function save() {
     }
     $('#saveBadge').hidden = true;
     if (!U.saveWarned) { U.saveWarned = true; toast('브라우저 저장 공간이 가득 차 자동 저장이 안 돼요 — 메뉴 → 프로젝트 파일로 저장해 주세요'); }
-  }, 300);
 }
+// 창을 닫거나 다른 앱으로 넘어갈 때 아직 안 쓴 저장을 바로 쓴다(v37: 고치자마자 닫으면 마지막 손질이 사라지던 문제)
+addEventListener('pagehide', () => { if (saveT) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveT) saveNow(); });
+// 같은 프로젝트를 탭 두 개에서 열면 나중에 저장한 탭이 앞 탭의 작업을 덮는다 → 다른 탭이 고치면 알려 준다(v37)
+addEventListener('storage', e => {
+  if (e.key !== STORE || !e.newValue || e.newValue === JSON.stringify(S)) return;
+  U.otherTab = e.newValue;
+  if ($('#askDlg').open) return;
+  ask('다른 탭(창)에서 이 프로젝트를 고쳤어요. 그 내용으로 바꿀까요? 바꾸지 않고 여기서 계속 고치면 다른 탭에서 고친 것이 덮여 사라져요. (한 프로젝트는 한 탭에서만 여는 것이 안전해요)', () => {
+    try { autoSnap('다른 탭 내용으로 바꾸기 전'); S = migrate(Object.assign(blank(), JSON.parse(U.otherTab))); U.hist = []; U.edVer = null; fillSetup(); go(S.step || U.step); toast('다른 탭에서 고친 내용으로 바꿨어요'); }
+    catch (x) { toast('다른 탭의 내용을 읽지 못했어요'); }
+  }, '그 내용으로 바꾸기');
+});
 function pushHist() { U.hist.push(JSON.stringify(S.melody)); if (U.hist.length > 60) U.hist.shift(); }
 function undo() { if (!U.hist.length) return toast('되돌릴 것이 없어요'); S.melody = JSON.parse(U.hist.pop()); save(); refresh(); }
 
@@ -216,11 +246,13 @@ function drawRoll(cv, o) {
 }
 
 // ── 단계 이동 ──
-function go(n) {
+function go(n, fromHist) {
   n = Math.max(1, Math.min(8, n));
   if (U.rec) stopRec();
   if (U.hum) humStop();
   stopPlay();
+  // 브라우저 ‘뒤로’(마우스 뒤로 단추·안드로이드 뒤로 몸짓)가 앱을 떠나지 않고 앞 단계로 가게(v37)
+  if (!fromHist && U.histOn && n !== U.step) try { history.pushState({ lsStep: n }, '', location.pathname + location.search + location.hash); } catch (x) { }
   U.step = n; save();
   $$('.step').forEach(s => { s.hidden = +s.dataset.step !== n; });
   refresh();
@@ -279,7 +311,7 @@ document.addEventListener('click', e => {
 });
 $('#openFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); if (j.v !== 1) throw 0; autoSnap('파일 열기 전'); S = Object.assign(blank(), j); U.hist = []; save(); fillSetup(); go(S.step || 2); toast('프로젝트를 열었어요'); } catch (x) { toast('LIVE SCORE 프로젝트 파일이 아니에요'); }
+  try { const j = JSON.parse(await f.text()); if (j.v !== 1) throw 0; autoSnap('파일 열기 전'); S = migrate(Object.assign(blank(), j)); /* 예전 파일도 지금 판에 맞게(v37) */ U.hist = []; U.edVer = null; save(); fillSetup(); go(S.step || 2); toast('프로젝트를 열었어요'); } catch (x) { toast('LIVE SCORE 프로젝트 파일이 아니에요'); }
   e.target.value = '';
 };
 function autoSnap(label) { if (S.melody.length || S.lyrics.some(l => l.text)) PLUS.snapSave(S, label); }
@@ -294,7 +326,7 @@ $('#snapList').addEventListener('click', e => {
   if (!r) return;
   const j = PLUS.snapGet(+r.dataset.snap); if (!j) return;
   PLUS.snapSave(S, '되돌리기 전');
-  S = Object.assign(blank(), j); U.hist = []; U.edVer = null; save(); fillSetup();
+  S = migrate(Object.assign(blank(), j)); U.hist = []; U.edVer = null; save(); fillSetup();
   $('#snapDlg').close(); go(S.step || 1); toast('기록해 둔 상태로 되돌렸어요 (되돌리기 전 상태도 기록에 남겼어요)');
 });
 function loadDemo() {
@@ -419,24 +451,48 @@ $('#lyricRows').addEventListener('click', e => {
   if (e.target.classList.contains('del')) { S.lyrics.splice(i, 1); save(); r2(); }
 });
 $('#addLine').onclick = () => { if (S.lyrics.length >= MAX_LINES) return toast(`최대 ${MAX_LINES}줄(${MAX_LINES * 2}마디)까지 쓸 수 있어요`); S.lyrics.push({ text: '', chorus: false }); save(); r2(); $$('#lyricRows .lt').pop().focus(); };
+// 가사 통째로 붙여 넣기(v37): 수노 가사처럼 [Verse]·[Chorus]·(간주) 표시 줄은 빼고 후렴은 후렴 줄로, 그림 글자(이모지)는 빼고, 긴 줄은 낱말 사이에서 나눈다
+// 한 줄(2마디)에 너무 긴 줄 → 가운데에 가까운 띄어쓰기에서 반으로(16음절·40자 넘으면)
+function cutLong(t) {
+  if (t.length <= 40 && C.syllables(t).length <= 16) return [t];
+  const mid = t.length / 2; let k = -1;
+  for (let i = t.indexOf(' '); i > 0; i = t.indexOf(' ', i + 1)) if (k < 0 || Math.abs(i - mid) < Math.abs(k - mid)) k = i;
+  if (k < 0) k = Math.min(40, Math.ceil(t.length / 2));
+  return [...cutLong(t.slice(0, k).trim()), ...cutLong(t.slice(k).trim())];
+}
+function cleanLyricPaste(txt) {
+  const out = []; let chorus = false, tags = 0, split = 0;
+  txt.split(/\r?\n/).forEach(raw => {
+    let t = raw.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/\s+/g, ' ').trim();
+    const tag = t.match(/^[\[(（【]\s*([^\])）】]*)[\])）】]$/);
+    if (tag) { tags++; chorus = /chorus|후렴|refrain|hook|훅/i.test(tag[1]); return; }
+    t = t.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(); if (!t) return;
+    const parts = cutLong(t); split += parts.length - 1;
+    parts.forEach(x => out.push({ text: x, chorus }));
+  });
+  return { rows: out, tags, split };
+}
 $('#lyricRows').addEventListener('paste', e => {
   const inp = e.target.closest('.lt'); if (!inp) return;
   const txt = (e.clipboardData || window.clipboardData).getData('text');
-  if (!/\r?\n/.test(txt.trim())) return;
+  if (!/\r?\n/.test(txt.trim()) && !/^\s*[\[(]/.test(txt)) return;
   e.preventDefault();
-  const rows = txt.split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+  const { rows, tags, split } = cleanLyricPaste(txt); if (!rows.length) return toast('붙여 넣을 가사 줄이 없어요');
+  if (S.lyrics.some(l => l.text.trim())) autoSnap('가사 붙여 넣기 전'); // 작업 기록에서 되돌릴 수 있게
   const i = +inp.closest('.lrow').dataset.i;
   const before = inp.value.slice(0, inp.selectionStart), after = inp.value.slice(inp.selectionEnd);
-  S.lyrics[i].text = (before + rows[0]).slice(0, 40);
+  let add, at;
+  if (before.trim() && !after.trim()) { add = rows.slice(); at = i + 1; } // 글이 있는 줄 끝에서 붙이면 그 줄은 두고 다음 줄부터
+  else { S.lyrics[i].text = (before + rows[0].text).slice(0, 40); S.lyrics[i].chorus = rows[0].chorus || S.lyrics[i].chorus; add = rows.slice(1); if (after.trim()) add.push({ text: after.trim(), chorus: false }); at = i + 1; }
   const room = MAX_LINES - S.lyrics.length;
-  const add = rows.slice(1, 1 + room).map(t => ({ text: t.slice(0, 40), chorus: false }));
-  if (after.trim()) add.push({ text: after.trim(), chorus: false });
   // 바로 뒤의 빈 줄은 붙여 넣은 줄로 채운다
-  let j = i + 1;
-  while (add.length && j < S.lyrics.length && !S.lyrics[j].text.trim()) { S.lyrics[j].text = add.shift().text; j++; }
-  S.lyrics.splice(j, 0, ...add.slice(0, MAX_LINES - S.lyrics.length));
+  let j = at;
+  while (add.length && j < S.lyrics.length && !S.lyrics[j].text.trim()) { const r = add.shift(); S.lyrics[j].text = r.text; S.lyrics[j].chorus = r.chorus; j++; }
+  const put = add.slice(0, Math.max(0, MAX_LINES - S.lyrics.length));
+  S.lyrics.splice(j, 0, ...put);
   save(); r2();
-  toast(rows.length - 1 > room ? `${MAX_LINES}줄까지만 넣었어요` : `${rows.length}줄을 붙여 넣었어요`);
+  const cut = add.length - put.length;
+  toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${MAX_LINES}줄까지만` : ''}`);
 });
 function sylView() {
   let tot = 0;
@@ -481,7 +537,10 @@ $('#meterSel').onchange = e => {
     S.meter = to; delete S.lineBars; C.setMeter(to);
     if (!C.PICKUPS[S.pickup || 0]) { S.pickup = 0; C.METER.pickup = 0; }
     if (S.arr.versions.length) { S.arr.versions = []; S.arr.chosen = null; }
-    save(); refresh(); toast(`${C.meterLabel(to)} — 마디 나눔이 바뀌었어요${C.METER.lineBars !== 2 ? ` · 가사 한 줄 = ${C.METER.lineBars}마디` : ''}`);
+    save(); refresh();
+    // 선율이 있으면 음은 제자리, 마디만 다시 나눈다 — 가사 줄과 어긋난 줄이 생기면 알려 준다(v37)
+    const bad = S.melody.length ? C.lyricFlow(S.melody, S.lyrics).report.filter(x => !x.ok && !x.rest).length : 0;
+    toast(`${C.meterLabel(to)} — 마디 나눔이 바뀌었어요${C.METER.lineBars !== 2 ? ` · 가사 한 줄 = ${C.METER.lineBars}마디` : ''}${bad ? ` · 음은 제자리라 가사 줄과 어긋난 줄 ${bad}개 — 4단계에서 선율을 새 박자에 맞게 다시 치거나, 되돌리려면 박자를 ${C.meterLabel(from)}로` : ''}`);
   };
   if (S.arr.versions.length) { ask(`박자를 ${C.meterLabel(to)}로 바꾸면 만들어 둔 편곡 버전은 새 박자로 다시 만들어야 해요. 바꿀까요?`, apply, '바꾸기'); e.target.value = from; return; }
   apply();
@@ -2260,9 +2319,10 @@ async function mvRecord(btn) {
     if (L && pos > -Infinity) {
       g.textAlign = 'left'; const fs = H * .075; g.font = `850 ${fs}px Pretendard,sans-serif`;
       const parts = L.syl.length ? L.syl : [{ t: '♪ 간주 ♪', s: -1e9, e: -1e9 }];
-      const wsum = parts.reduce((a, x) => a + g.measureText(x.t).width + fs * .12, 0); let x = (W - wsum) / 2;
-      parts.forEach(sy => { g.fillStyle = pos >= sy.s && pos < sy.e ? '#E3B35E' : pos >= sy.e ? '#fff' : 'rgba(255,255,255,.5)'; g.fillText(sy.t, x, H * .84); x += g.measureText(sy.t).width + fs * .12; });
-      const N = lines[li + 1]; if (N && N.syl.length) { g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.55)'; g.font = `700 ${H * .04}px Pretendard,sans-serif`; g.fillText(N.syl.map(y => y.t).join(''), W / 2, H * .93); }
+      const gap = sy => fs * (sy.w ? .32 : .03); // 낱말 사이만 띄운다(v37)
+      const wsum = parts.reduce((a, x) => a + g.measureText(x.t).width + gap(x), 0); let x = (W - wsum) / 2;
+      parts.forEach(sy => { g.fillStyle = pos >= sy.s && pos < sy.e ? '#E3B35E' : pos >= sy.e ? '#fff' : 'rgba(255,255,255,.5)'; g.fillText(sy.t, x, H * .84); x += g.measureText(sy.t).width + gap(sy); });
+      const N = lines[li + 1]; if (N && N.syl.length) { g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.55)'; g.font = `700 ${H * .04}px Pretendard,sans-serif`; g.fillText(N.syl.map(y => y.t + (y.w ? ' ' : '')).join('').trim(), W / 2, H * .93); }
     }
     g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, H - 6, W, 6); g.fillStyle = '#C9A05A'; g.fillRect(0, H - 6, W * Math.max(0, Math.min(1, (raw || 0) / total)), 6);
   };
@@ -2289,7 +2349,14 @@ window.addEventListener('beforeprint', () => { if (document.body.classList.conta
 (async () => {
   if (location.hash.startsWith('#s=') && await viewer(location.hash.slice(3))) { $('#pager').hidden = true; $('#steps').hidden = true; return; }
   go(U.step);
+  try { history.replaceState({ lsStep: U.step }, '', location.pathname + location.search + location.hash); U.histOn = true; } catch (x) { }
 })();
+addEventListener('popstate', e => {
+  const n = e.state && e.state.lsStep; if (!n || !U.histOn) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  document.querySelector('.kara')?.querySelector('[data-k=close]')?.click();
+  go(n, true);
+});
 // 시험용 고리
 window.__ls = { S: () => S, U, go, C, SC, MIDI, SND, loadDemo: () => { loadDemo(); refresh(); }, a2: () => A2 };
 

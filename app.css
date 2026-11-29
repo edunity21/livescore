@@ -805,3 +805,18 @@ body.kara-open{overflow:hidden}
 .ed-score.scrollview{padding-right:min(70vw,900px)} /* 마지막 마디도 맨 왼쪽으로 옮길 수 있게 */
 
 @media (max-width:720px){.mark-logo{width:44px;height:44px}.brand-t b{font-size:19px}}
+
+/* 휴대폰 편집 도구 접기(v37) */
+.ed-fold{display:none}
+@media (max-width:720px){
+  .ed-sel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ed-fold{display:inline-flex;margin-left:auto;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-weight:700;font-size:12.5px;font-family:inherit;color:var(--ink);align-items:center}
+  .editor.ed-folded .ed-tools>.ed-grp:not(.ed-plays):not(.ed-view){display:none}
+  .editor.ed-folded .ed-view>button[data-view]{display:none}
+  .editor.ed-folded .ed-tools{gap:8px}
+}
+@media (max-width:720px){
+  /* 접혀 있어도 음표를 고르면 음 높이·길이·지우기는 바로 쓸 수 있게 */
+  .editor.ed-folded.has-sel .ed-tools>.ed-grp:nth-child(-n+2),.editor.ed-folded.has-sel .ed-tools>.ed-grp:nth-child(4){display:flex}
+  .editor.ed-folded.has-sel .ed-tools>.ed-grp.ed-view{display:none}
+}

@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=36';
-import * as SC from './score.js?v=36';
-import * as SND from './sound.js?v=36';
+import * as C from './core.js?v=37';
+import * as SC from './score.js?v=37';
+import * as SND from './sound.js?v=37';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -35,7 +35,7 @@ export function createEditor(host, opts) {
   host.classList.add('editor');
   host.innerHTML = `
     <div class="ed-bar" role="toolbar" aria-label="악보 편집 도구">
-      <div class="ed-sel"><span class="ed-dot"></span><b class="ed-what">음표를 눌러 고르세요</b><small class="ed-hint">피날레 스피디처럼 — ←→ 이동 · ↑↓ 음계 · A~G 음이름 · +/− 반음 · 3~7 길이(다음으로) · . 점 · = 붙임줄 · Del 쉼표 · <button type="button" class="ed-keys" data-e="keys" title="키보드로 음표 고치기 — 단축키 전체 보기">⌨ 단축키</button></small></div>
+      <div class="ed-sel"><span class="ed-dot"></span><b class="ed-what">음표를 눌러 고르세요</b><button type="button" class="ed-fold" data-e="fold" aria-expanded="true" title="편집 도구 접기·펴기">도구 접기 ▴</button><small class="ed-hint">피날레 스피디처럼 — ←→ 이동 · ↑↓ 음계 · A~G 음이름 · +/− 반음 · 3~7 길이(다음으로) · . 점 · = 붙임줄 · Del 쉼표 · <button type="button" class="ed-keys" data-e="keys" title="키보드로 음표 고치기 — 단축키 전체 보기">⌨ 단축키</button></small></div>
       <div class="ed-tools">
         <div class="ed-grp" aria-label="음 높이"><button type="button" data-e="up" title="반음 위 (↑)">▲</button><button type="button" data-e="down" title="반음 아래 (↓)">▼</button><button type="button" data-e="oup" title="옥타브 위 (Shift+↑)">8va</button><button type="button" data-e="odown" title="옥타브 아래 (Shift+↓)">8vb</button></div>
         <div class="ed-grp lens" aria-label="음 길이">${LENS.map(([d, n]) => `<button type="button" data-len="${d}">${n}</button>`).join('')}</div>
@@ -53,7 +53,7 @@ export function createEditor(host, opts) {
     <div class="score ed-score"><div class="ed-cursor" hidden></div></div>`;
   const scoreEl = host.querySelector('.ed-score');
   const E = { marks: [], tune: null, sel: null, range: null, shift: false, hist: [], fut: [], model: null, view: 'page', tl: null, follow: false, speed: 1, len: 4, concert: false };
-  try { E.view = localStorage.getItem('livescore-view') || 'page'; E.speed = +localStorage.getItem('livescore-speed') || 1; E.concert = localStorage.getItem('livescore-concert') === '1'; } catch (x) { }
+  try { E.view = localStorage.getItem('livescore-view') || (innerWidth < 720 ? 'scroll' : 'page'); /* 휴대폰은 처음에 스크롤 보기(페이지 보기는 너무 작다) */ E.speed = +localStorage.getItem('livescore-speed') || 1; E.concert = localStorage.getItem('livescore-concert') === '1'; } catch (x) { }
   const SPEEDS = [.5, .6, .7, .75, .8, .9, 1, 1.1, 1.25, 1.5];
   function speedUI() {
     const m = E.model, b = host.querySelector('.ed-spv');
@@ -503,6 +503,13 @@ export function createEditor(host, opts) {
     box.innerHTML = `<div class="ed-kh-h"><b>⌨ 키보드로 음표 고치기</b><small>피날레 스피디 엔트리처럼 — 높이를 고르고, 길이 숫자를 누르면 다음 음표로 넘어가요</small><button type="button" data-e="keys" aria-label="닫기">✕</button></div><div class="ed-kh-g">` +
       R.map(([h, rows]) => `<div><h5>${h}</h5><dl>${rows.map(([k, t]) => `<dt>${k.split(' ').map(x => /[가-힣]|^·$/.test(x) ? `<span>${x}</span>` : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${t}</dd>`).join('')}</dl></div>`).join('') + '</div>';
   }
+  // 휴대폰: 편집 도구를 접어 악보가 바로 보이게(v37) — 펴 두면 다음에도 펴진 채로
+  function foldTools(on, remember) {
+    host.classList.toggle('ed-folded', on);
+    const fb = host.querySelector('.ed-fold'); fb.setAttribute('aria-expanded', String(!on)); fb.textContent = on ? '편집 도구 ▾' : '도구 접기 ▴';
+    if (remember) try { localStorage.setItem('livescore-tools', on ? 'fold' : 'open'); } catch (x) { }
+  }
+  try { foldTools(innerWidth <= 720 && localStorage.getItem('livescore-tools') !== 'open'); } catch (x) { foldTools(innerWidth <= 720); }
   host.querySelector('.ed-keyhelp').addEventListener('click', e => { if (e.target.closest('[data-e=keys]')) keyHelp(false); });
   host.querySelector('.ed-bar').addEventListener('click', e => {
     active = api;
@@ -511,6 +518,7 @@ export function createEditor(host, opts) {
     if (b.dataset.sp) return setSpeed(+b.dataset.sp);
     if (b.dataset.len) return setLen(+b.dataset.len);
     const a = b.dataset.e;
+    if (a === 'fold') return foldTools(!host.classList.contains('ed-folded'), true);
     if (a === 'undo') return undo();
     if (a === 'redo') return redo();
     if (a === 'keys') return keyHelp();

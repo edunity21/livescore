@@ -99,7 +99,7 @@ export function openKaraoke({ title, sub, tempo, lines, tracks, SND, bars, lineO
   document.body.appendChild(el); document.body.classList.add('kara-open');
   const msg = el.querySelector('.kara-msg'), cur = el.querySelector('.kara-cur'), nxt = el.querySelector('.kara-next'), cnt = el.querySelector('.kara-count'), prog = el.querySelector('.kara-bar i');
   let li = -1, raf = null, st = 0; // st: 악보 첫 자리(전주·못갖춘마디면 음수)
-  const lineHtml = (L, i) => L ? `<p class="${L.chorus ? 'ch' : ''}" data-li="${i}">${L.syl.length ? L.syl.map((x, k) => `<span data-k="${k}">${esc(x.t)}</span>`).join('') : '<span class="rest">♪ 간주 ♪</span>'}</p>` : '';
+  const lineHtml = (L, i) => L ? `<p class="${L.chorus ? 'ch' : ''}" data-li="${i}">${L.syl.length ? L.syl.map((x, k) => `<span data-k="${k}">${esc(x.t)}</span>${x.w && k < L.syl.length - 1 ? ' ' : ''}`).join('') : '<span class="rest">♪ 간주 ♪</span>'}</p>` : '';
   function show(i) {
     li = i;
     cur.innerHTML = lineHtml(lines[i], i) || '<p class="end">♪</p>';
@@ -151,7 +151,7 @@ export function karaLines(C, melody, lyrics) {
     const syl = [];
     sorted.filter(n => n.s >= C.lineStart(li) && n.s < C.lineStart(li + 1)).forEach(n => {
       const m = map.get(n.id); if (!m) return;
-      if (m.kind === 'syl' && m.text) syl.push({ t: m.text, s: n.s, e: n.s + n.d });
+      if (m.kind === 'syl' && m.text) syl.push({ t: m.text, s: n.s, e: n.s + n.d, w: !!m.wEnd }); // w: 낱말 끝 → 뒤에 띄어쓰기(v37)
       else if (m.kind === 'ext' && syl.length) syl[syl.length - 1].e = n.s + n.d;
     });
     return { text: l.text, chorus: l.chorus, syl };
