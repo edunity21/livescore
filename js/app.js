@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=31';
-import * as SND from './sound.js?v=31';
-import * as MIDI from './midi.js?v=31';
-import * as SC from './score.js?v=31';
-import * as HUM from './hum.js?v=31';
+import * as C from './core.js?v=32';
+import * as SND from './sound.js?v=32';
+import * as MIDI from './midi.js?v=32';
+import * as SC from './score.js?v=32';
+import * as HUM from './hum.js?v=32';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=31';
-import * as PLUS from './plus.js?v=31';
-import * as ORCH from './orch.js?v=31';
-import * as CAM from './cam.js?v=31';
-import * as A2S from './a2s.js?v=31';
-import * as A2Q from './a2q.js?v=31';
-import * as MXL from './mxl.js?v=31';
+import { createEditor, activeEditor } from './editor.js?v=32';
+import * as PLUS from './plus.js?v=32';
+import * as ORCH from './orch.js?v=32';
+import * as CAM from './cam.js?v=32';
+import * as A2S from './a2s.js?v=32';
+import * as A2Q from './a2q.js?v=32';
+import * as MXL from './mxl.js?v=32';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1544,6 +1544,7 @@ function showEditor6() {
   $('#edName').textContent = `${v.id} · ${v.name}`;
   $('#etShift').hidden = v.source !== 'suno';
   keyCtl($('#etKey'), v.source === 'suno' ? v.key || S.key : S.key);
+  if (v.source === 'suno' && (v.synced || 0) < 3 && S.melody.length) { syncAuto(v, true); v.synced = 3; save(); versionsUI(); } // 6단계에서 연 수노 편곡도 노래·반주를 한 번 맞춘다(v32)
   $('#edPick').innerHTML = S.arr.versions.map(x => `<button type="button" data-edv="${x.id}" class="${x.id === v.id ? 'on' : ''}">${x.id}</button>`).join('');
   syncUI();
   const song = songOn();
