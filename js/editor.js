@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=39';
-import * as SC from './score.js?v=39';
-import * as SND from './sound.js?v=39';
+import * as C from './core.js?v=40';
+import * as SC from './score.js?v=40';
+import * as SND from './sound.js?v=40';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -1054,7 +1054,7 @@ export function createEditor(host, opts) {
         trNote = `${transLabel(t)} · 기보음 · ${C.KEYS[key].name}`;
       } else if (pg.part && voices[0].trans) trNote = '실음';
       if (pg.part && !voices.some(v => v.chords) && m.voices[0] && m.voices[0].chords && !voices[0].drum && !voices[0].trans) voices[0] = { ...voices[0], chords: m.voices[0].chords }; // 리듬 파트도 코드 기호를
-      if (pg.part) voices = voices.map(v => ({ ...v, name: v.group ? v.name : '', sub: v.group ? v.sub : '' }));
+      if (pg.part) voices = voices.map(v => ({ ...v, name: v.group ? v.name : '', sub: v.group ? v.sub : '', analysis: null })); // 파트보에는 화성 분석을 싣지 않는다
       const fullTr = !pg.part && !E.concert && voices.some(v => v.trans);
       const build = () => SC.buildAbcMap({ title, sub: m.sub, header: null, tempo: m.tempo, key, bars: m.bars, perLine: m.perLine || 4, voices, showTitle: false, intro: m.intro || 0, sections: m.sections, multirest: !!pg.part, keys, transposed: fullTr, ...(m.minor != null ? { minor: !!m.minor } : {}), ...(m.pickup != null ? { pickup: m.pickup } : {}) }).abc;
       const credit = header.credit || m.sub || '', style = header.style ? `${header.style} ` : '';
