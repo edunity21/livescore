@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=34';
-import * as SND from './sound.js?v=34';
-import * as MIDI from './midi.js?v=34';
-import * as SC from './score.js?v=34';
-import * as HUM from './hum.js?v=34';
+import * as C from './core.js?v=35';
+import * as SND from './sound.js?v=35';
+import * as MIDI from './midi.js?v=35';
+import * as SC from './score.js?v=35';
+import * as HUM from './hum.js?v=35';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=34';
-import * as PLUS from './plus.js?v=34';
-import * as ORCH from './orch.js?v=34';
-import * as CAM from './cam.js?v=34';
-import * as A2S from './a2s.js?v=34';
-import * as A2Q from './a2q.js?v=34';
-import * as MXL from './mxl.js?v=34';
+import { createEditor, activeEditor } from './editor.js?v=35';
+import * as PLUS from './plus.js?v=35';
+import * as ORCH from './orch.js?v=35';
+import * as CAM from './cam.js?v=35';
+import * as A2S from './a2s.js?v=35';
+import * as A2Q from './a2q.js?v=35';
+import * as MXL from './mxl.js?v=35';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
