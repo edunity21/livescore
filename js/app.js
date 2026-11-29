@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=33';
-import * as SND from './sound.js?v=33';
-import * as MIDI from './midi.js?v=33';
-import * as SC from './score.js?v=33';
-import * as HUM from './hum.js?v=33';
+import * as C from './core.js?v=34';
+import * as SND from './sound.js?v=34';
+import * as MIDI from './midi.js?v=34';
+import * as SC from './score.js?v=34';
+import * as HUM from './hum.js?v=34';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=33';
-import * as PLUS from './plus.js?v=33';
-import * as ORCH from './orch.js?v=33';
-import * as CAM from './cam.js?v=33';
-import * as A2S from './a2s.js?v=33';
-import * as A2Q from './a2q.js?v=33';
-import * as MXL from './mxl.js?v=33';
+import { createEditor, activeEditor } from './editor.js?v=34';
+import * as PLUS from './plus.js?v=34';
+import * as ORCH from './orch.js?v=34';
+import * as CAM from './cam.js?v=34';
+import * as A2S from './a2s.js?v=34';
+import * as A2Q from './a2q.js?v=34';
+import * as MXL from './mxl.js?v=34';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1979,7 +1979,8 @@ $('#exMp3All').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts
 $('#exMr').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts().parts }, null), '_반주MR.mp3');
 // 화면 악보(abcjs) → 따로 떼어 쓸 수 있는 SVG 글
 function scoreSvg() {
-  const svg = $('#ed8 .ed-score svg'); if (!svg) return '';
+  const html = ed8.pageSvg(); if (!html) return ''; // 스크롤 보기여도 줄을 나눈 페이지 악보로(v33)
+  const tmp = document.createElement('div'); tmp.innerHTML = html; const svg = tmp.querySelector('svg'); if (!svg) return '';
   const c = svg.cloneNode(true);
   c.removeAttribute('style'); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   const vb = (c.getAttribute('viewBox') || '').split(/\s+/).map(Number);

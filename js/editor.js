@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=33';
-import * as SC from './score.js?v=33';
-import * as SND from './sound.js?v=33';
+import * as C from './core.js?v=34';
+import * as SC from './score.js?v=34';
+import * as SND from './sound.js?v=34';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -72,6 +72,14 @@ export function createEditor(host, opts) {
   }
   const cursor = () => scoreEl.querySelector('.ed-cursor');
 
+  // 페이지 보기 악보 그림(v33): 보고서·SVG 내보내기는 지금 보기가 스크롤 보기여도 줄을 나눈 페이지 악보로
+  function pageSvg() {
+    const m = opts.model(); if (!m || !m.voices.length) return '';
+    const hasTr = m.voices.some(v => v.trans);
+    const { abc } = SC.buildAbcMap({ title: m.title, sub: m.sub, tempo: m.tempo, key: m.key, bars: m.bars, perLine: m.perLine || 4, voices: m.voices, showTitle: !!m.showTitle, intro: m.intro || 0, sections: m.sections, header: m.header, ...(m.pickup != null ? { pickup: m.pickup } : {}), ...(m.keys ? { keys: m.keys } : {}), ...(m.minor != null ? { minor: !!m.minor } : {}), transposed: hasTr && !E.concert });
+    const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:-12000px;top:0;width:1000px'; document.body.appendChild(d);
+    try { SC.renderAbc(d, abc, { staffwidth: opts.staffwidth || 980, fixed: true }); const svg = d.querySelector('svg'); return svg ? svg.outerHTML : ''; } finally { d.remove(); }
+  }
   function render() {
     E.model = opts.model();
     const m = E.model;
@@ -1059,6 +1067,6 @@ export function createEditor(host, opts) {
     return true;
   }
 
-  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
+  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), pageSvg, preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
   return api;
 }
