@@ -615,6 +615,7 @@ body.kara-open{overflow:hidden}
 .et-l{font-size:12px;font-weight:800;color:var(--mute);margin-right:4px;letter-spacing:.02em}
 .et-grp button{border:1px solid var(--line);background:#fff;border-radius:var(--r-sm);padding:5px 10px;min-height:32px;font-size:13px;font-weight:650;transition:border-color .15s,background .15s}
 .et-grp button:hover{border-color:#bdb7ab;background:var(--surface-2)}
+.et-grp button[aria-pressed=true]{background:var(--ink,#1b1b1b);border-color:var(--ink,#1b1b1b);color:#fff}
 .et-grp select{border:1px solid var(--line);border-radius:var(--r-sm);padding:5px 28px 5px 10px;min-height:32px;font-size:13px;font-weight:700;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237E838A' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;-webkit-appearance:none}
 .s-off .row.tight button{padding:6px 9px}
 .s-tip.ok{color:var(--brand)}
@@ -877,3 +878,18 @@ button.cell{font:inherit;color:inherit;margin:0}
 .cell .pkt{font-style:normal;font-size:9.5px;font-weight:800;color:#9A6B1F;line-height:1;margin:-1px 0 2px}
 .cbar.pk{background:#fbf5e8;border-color:#e3cf9f}
 .cbar.pk em{color:#9A6B1F}
+/* 수노 곡 링크로 듣기(v40) */
+.suno-card{border-top:3px solid var(--brand)}
+.suno-in{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.suno-in input{flex:1 1 280px;min-width:0;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--surface)}
+.suno-frame{display:block;width:100%;max-width:760px;height:240px;border:0;border-radius:12px;margin-top:12px;background:#111}
+.suno-alt{margin:8px 0 0;font-size:13px;color:var(--ink-2,#5d5a53)}
+.suno-alt a{color:inherit;font-weight:600}
+.suno-6{margin:14px 0 4px;padding-top:14px;border-top:1px dashed var(--line)}
+.suno-cap{margin:0 0 8px;font-weight:700}
+.suno-cap small{font-weight:400;color:var(--ink-2,#5d5a53)}
+.a2s-dl{margin:6px 0 10px}
+.ls-samples{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--brand-soft,#E8F0EB)}
+.smp-h{margin:0 0 8px;font-weight:700}
+.smp-h small{font-weight:400;color:var(--ink-2,#5d5a53)}
+.smp-row{display:flex;flex-wrap:wrap;gap:8px}
