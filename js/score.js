@@ -1,5 +1,5 @@
 // LIVE SCORE · 악보 — abc 악보 글(화면 표시), MusicXML(뮤즈스코어)
-import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barOf, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark } from './core.js?v=39';
+import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barOf, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark, cutPieces } from './core.js?v=40';
 
 const SHARP_N = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const FLAT_N = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
@@ -121,7 +121,8 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
   RV.forEach(({ v, stem, foot }) => push(`V:${v.id} clef=${v.clef === 'perc' ? 'perc' : v.clef || 'treble'}${stem ? ` stem=${stem}` : ''}${voices.length > 1 && !foot ? ` name="${(v.name || '').replace(/"/g, '')}"${v.sub ? ` subname="${v.sub}"` : ''}` : ''}`));
   const vp = RV.map(({ v, mvi, notes: rn, foot }) => {
     const notes = v.drum ? rn.map(n => ({ ...n, chord: undefined })) : v.notes;
-    const pieces = toPieces(notes, total, start);
+    const cuts = v.drum ? [] : [...(v.chords || []), ...(v.analysis || [])].map(c => c.s); // 코드 기호·화성 분석이 바뀌는 자리에서 음표를 나눈다
+    const pieces = cuts.length ? cutPieces(toPieces(notes, total, start), cuts) : toPieces(notes, total, start);
     if (v.drum) pieces.forEach(q => { if (q.ref && q.ref.ref) { q.kit = q.ref.kit; q.ref = q.ref.ref; } }); // 그 성부의 악기만(손·발)
     // 셈여림은 그 자리부터 첫 음에, 주법 글은 그 자리 첫 조각에
     const pre = new Map();
@@ -184,6 +185,7 @@ export function buildAbcMap({ title = '', sub = '', tempo = 92, key = 'C', bars,
           local.push({ off: mus.length, vi: mvi, av: vi, bar: b, mm: b - first, k, q });
           let tok = pre.get(q) || '';
           if (v.chords) { const c = v.chords.find(c => c.s === q.s); if (c) tok += `"${c.name.replace(/♯/g, '#').replace(/♭/g, 'b')}"`; }
+          if (v.analysis && !v.drum) { const a = v.analysis.find(c => c.s === q.s); if (a) tok += `"_${a.t.replace(/"/g, '')}"`; } // 화성 분석(로마 숫자)은 보표 아래
           if (q.p == null) { mus += tok + (foot && q.d >= barLen(b) ? 'x' : 'z') + q.d; return; } // 드럼 발 성부가 온마디 쉼이면 쉼표를 숨긴다(손 성부 쉼표 하나만)
           const fp = !q.tiePrev, nr = q.ref;
           if (fp && nr && !v.slash) tok += ((slA.has(nr) ? '(' : '') + (nr.slS && !v.drum ? '(' : '')) + decoAbc(nr); // 이음줄 시작 · 표시는 붙임줄 첫 조각에
@@ -289,7 +291,7 @@ ${header && header.subtitle ? `  <credit page="1"><credit-type>subtitle</credit-
     // 드럼(v29): 손(기둥 위)·발(기둥 아래) 두 성부 — 한쪽만 있으면 한 성부(발만이면 기둥 아래)
     const dsp = p.drum ? drumSplit(p.notes) : null, two = dsp && dsp.up.length && dsp.dn.length;
     const dpc = list => toPieces(list.map(n => ({ ...n, chord: undefined })), total, start).map(q => (q.ref && q.ref.ref ? { ...q, kit: q.ref.kit, ref: q.ref.ref } : q));
-    const pieces = p.drum ? dpc(dsp.up.length ? dsp.up : dsp.dn) : toPieces(p.notes, total, start);
+    const pieces = p.drum ? dpc(dsp.up.length ? dsp.up : dsp.dn) : p.chords ? cutPieces(toPieces(p.notes, total, start), p.chords.map(c => c.s)) : toPieces(p.notes, total, start);
     if (p.drum && !dsp.up.length) pieces.forEach(q => { q.stemDn = 1; });
     const piecesDn = two ? dpc(dsp.dn) : null;
     const slA = new Set(), slB = new Set(); // 이음줄(네우마·멜리스마)
