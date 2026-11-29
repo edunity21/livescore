@@ -4,8 +4,8 @@
 // ② 박마다 음표 자리 맞춤: 박마다 4분·8분·16분 중 가장 단순하면서 잘 맞는 자리(루바토로 생긴 점16분 같은 군더더기를 없앤다)
 // ③ 마디·줄 맞춤: 첫 박 × 못갖춘마디 × 구간마다 어긋남 가설을 모두 견줘 가사 줄이 2마디 줄에 가장 잘 맞는 것
 // ④ 가사 붙임새: 줄 안에서 글자마다 음 묶음 — 실러빅(한 글자 한 음) · 네우마틱(2~4음) · 멜리스마틱(5음 이상)
-import { timeToUnits, beatTrack, tempoCandidates, parseLyrics, sylOf, scaleBeats, bestOffset, FPS, INSTR } from './a2s.js?v=30';
-import { METERS } from './core.js?v=30';
+import { timeToUnits, beatTrack, tempoCandidates, parseLyrics, sylOf, scaleBeats, bestOffset, FPS, INSTR } from './a2s.js?v=31';
+import { METERS } from './core.js?v=31';
 
 // ── 박자 틀(v17) ── U: 박 하나(세는 박)의 16분 칸 수 — 홑박자 4(♩) · 겹박자 6(♩.) · 8분 혼합박자 2(♪)
 //   bar: 마디 칸 수 · nb: 마디의 박 수 · line: 가사 한 줄 칸 수 · w(u): 마디 안 자리의 셈여림 무게
@@ -323,6 +323,7 @@ function cutBeats(beats, cuts) { // cuts: [{ at: 박 번호(가운데), n }]
 // meter · lineBars: 박자와 가사 한 줄 마디 수(v17) — beats는 그 박자의 '세는 박'(♩ · ♩. · ♪) 시각
 export function buildSongQ({ notes, lyrics, beats, regions = null, mode = 'auto', shift = 0, pickups = null, meter = '4/4', lineBars = 0, tail = null }) {
   const keep = G; G = meterGeom(meter, lineBars, tail);
+  if (pickups) { pickups = pickups.filter(u => u < G.bar); if (!pickups.length) pickups = null; } // 마디보다 긴 못갖춘마디는 자동으로
   try { return buildQ({ notes, lyrics, beats, regions, mode, shift, pickups: pickups || G.pickups }); } finally { G = keep; }
 }
 function buildQ({ notes, lyrics, beats, regions, mode, shift, pickups }) {
@@ -541,7 +542,8 @@ export function findMeter({ notes, lyrics = '', beats, regions = null, mode = 'a
   // 2차: 앞선 가설만 가사 줄·마디까지 맞춰 본다
   const res = [];
   pre.slice(0, keep).forEach(h => {
-    const song = buildSongQ({ notes, lyrics, beats: h.beats, regions, mode, meter: h.meter, lineBars: h.lineBars, tail: h.tail || null, ...(pickups ? { pickups: pickups.filter(u => u < meterGeom(h.meter).bar) } : {}) });
+    const pk = pickups ? pickups.filter(u => u < meterGeom(h.meter).bar) : null; if (pk && !pk.length) return; // 고른 못갖춘마디가 이 박자 마디보다 길면 이 가설은 건너뜀
+    const song = buildSongQ({ notes, lyrics, beats: h.beats, regions, mode, meter: h.meter, lineBars: h.lineBars, tail: h.tail || null, ...(pk ? { pickups: pk } : {}) });
     if (!song) return;
     const rh = rhythm(song.melody, meterGeom(h.meter, h.lineBars, h.tail || null)), bonus = bonusOf(h.meter) + (h.tb || 0);
     h.score = song.cost + rh.syn * .35 + rh.cx * 2 + h.f * 3 + bonus + (h.n === 6 ? 0 : .15);

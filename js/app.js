@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=30';
-import * as SND from './sound.js?v=30';
-import * as MIDI from './midi.js?v=30';
-import * as SC from './score.js?v=30';
-import * as HUM from './hum.js?v=30';
+import * as C from './core.js?v=31';
+import * as SND from './sound.js?v=31';
+import * as MIDI from './midi.js?v=31';
+import * as SC from './score.js?v=31';
+import * as HUM from './hum.js?v=31';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=30';
-import * as PLUS from './plus.js?v=30';
-import * as ORCH from './orch.js?v=30';
-import * as CAM from './cam.js?v=30';
-import * as A2S from './a2s.js?v=30';
-import * as A2Q from './a2q.js?v=30';
-import * as MXL from './mxl.js?v=30';
+import { createEditor, activeEditor } from './editor.js?v=31';
+import * as PLUS from './plus.js?v=31';
+import * as ORCH from './orch.js?v=31';
+import * as CAM from './cam.js?v=31';
+import * as A2S from './a2s.js?v=31';
+import * as A2Q from './a2q.js?v=31';
+import * as MXL from './mxl.js?v=31';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -521,7 +521,7 @@ function fillMeter() {
   sel.value = S.meter || '4/4';
   if ($('#lineSel')) $('#lineSel').value = String(C.METER.lineBars);
 }
-function fillPick() { const sel = $('#pickSel'); sel.innerHTML = Object.keys(C.PICKUPS).map(Number).sort((a, b) => a - b).map(u => `<option value="${u}">${u ? '못갖춘마디 · ' + C.PICKUPS[u] : '갖춘마디 (1박부터)'}</option>`).join(''); }
+function fillPick() { const sel = $('#pickSel'); sel.innerHTML = Object.keys(C.PICKUPS).map(Number).sort((a, b) => a - b).map(u => `<option value="${u}">${u ? `못갖춘마디 · ${C.PICKUPS[u]} — ${C.pickupWhere(u)}` : '갖춘마디 (1박부터)'}</option>`).join(''); }
 function fillFrom() {
   const sel = $('#recFrom'), lines = Math.ceil(totalBars() / LB());
   sel.innerHTML = Array.from({ length: lines }, (_, i) => `<option value="${i * LB()}">${i + 1}줄 (${i * LB() + 1}마디)부터</option>`).join('');
@@ -1476,8 +1476,16 @@ const ed6 = createEditor($('#ed6'), {
     const voices = [];
     const ch = v.chords ? v.chords.map(c => ({ s: c.s, name: c.name })) : null;
     const song = songOn();
+    // 노래 보표는 하나만(v31): ‘5단계 악보’면 5단계 노래, ‘편곡 노래’면 그 편곡의 노래(수노 노래)
+    if (song && v.source === 'suno' && vOff(v)) { // 수노 편곡이 노래보다 몇 마디 앞서 시작 — 8단계 총보처럼 반주를 노래 자리에 맞춰 보기로
+      const it = sunoIntro(v), ach = alignedChords(v).filter(c => c.s >= -it * C.BAR).map(c => ({ s: c.s, name: c.name })), sv = songVoice({ ...v, vstart: 0 }, ach);
+      sv.name = '노래(5단계 악보)';
+      return { tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: Math.max(totalBars(), Math.min(200, Math.ceil((v.bars || 0) - (v.vstart || 0)))), perLine: LB() === 3 ? 3 : 4,
+        voices: [sv, ...alignedParts(v).map((p, i) => ({ ...partVoice(p, i, false, null, ach), lockMsg: '수노 반주는 노래 자리에 맞춰 보여 주는 것이라 여기서는 보기만 — 반주를 고치려면 위 ‘편곡 노래’로 바꿔요' }))],
+        intro: it, sections: C.layoutOf(S.melody, S.lyrics, [], it, totalBars()).sections, start: -(it ? it * C.BAR : S.pickup || 0) };
+    }
     if (song) voices.push(songVoice(v, ch));
-    if (v.vocal && v.vocal.length && !(song && v.source !== 'suno')) voices.push({ id: 'V', name: v.source === 'suno' ? '노래(수노)' : '노래(편곡)', sub: 'Voc.', clef: 'treble', notes: v.vocal, editable: true, inst: 'melody', lyricsTarget: true, chords: voices.length ? null : ch, lyrics: vocalLyrics(v) });
+    if (v.vocal && v.vocal.length && !song) voices.push({ id: 'V', name: v.source === 'suno' ? '노래(수노)' : '노래(편곡)', sub: 'Voc.', clef: 'treble', notes: v.vocal, editable: true, inst: 'melody', lyricsTarget: true, chords: voices.length ? null : ch, lyrics: vocalLyrics(v) });
     v.parts.forEach((p, i) => voices.push(partVoice(p, i, true, !voices.length && i === 0 ? ch : null, ch)));
     const suno = v.source === 'suno';
     const bars = Math.max(v.bars || totalBars(), song ? Math.ceil((C.barOf(Math.max(0, ...S.melody.map(n => n.s + n.d - 1))) + 1) + vOff(v) / C.BAR) : 0);
@@ -1493,7 +1501,7 @@ const ed6 = createEditor($('#ed6'), {
   printTitle: () => S.title || '우리 노래',
   printHeader: () => { const v = S.arr.versions.find(x => x.id === U.edVer); return { credit: [S.group, v ? `${v.id} · ${v.name}` : ''].filter(Boolean).join(' · '), style: `${STYLE[S.arr.settings.genre] || 'Pop'}` }; },
   onChange: () => { if (songOn()) { U.songDirty = true; $('#edRefit').hidden = false; } save(); versionsUI(); },
-  onPlay: (at, btn, sp = 1) => { const v = S.arr.versions.find(x => x.id === U.edVer); if (v) playWith(btn, verTracks(v, songOn() ? shiftN(S.melody, -vOff(v)) : v.vocal), { from: at, tempo: (v.bpm || S.tempo) * sp }); },
+  onPlay: (at, btn, sp = 1) => { const v = S.arr.versions.find(x => x.id === U.edVer); if (!v) return; if (songOn() && v.source === 'suno' && vOff(v)) return playWith(btn, verTracks({ parts: alignedParts(v) }, S.melody), { from: at, tempo: S.tempo * sp }); playWith(btn, verTracks(v, songOn() ? shiftN(S.melody, -vOff(v)) : v.vocal), { from: at, tempo: (v.bpm || S.tempo) * sp }); },
   toast, staffwidth: 1000,
 });
 // 6단계 ‘5단계 악보 불러오기’: 편곡이 없으면 자동 편곡을 먼저 만들고, 악보 편집의 노래 보표를 5단계 악보(선율·가사)로
@@ -1544,7 +1552,7 @@ function showEditor6() {
   $('#edRefit').hidden = !(song && U.songDirty);
   $('#edSongNote').hidden = !song;
   if (song) $('#edSongNote').innerHTML = vOff(v)
-    ? `<b>5단계 악보</b>를 맨 위 보표에 함께 보여 줘요. 이 편곡은 노래가 ${v.vstart + 1}마디부터라 보기만 돼요 — 고치려면 자동 편곡 칸(${S.arr.versions.filter(x => !vOff(x)).map(x => x.id).join('·') || 'A·B·C'})을 고르세요.`
+    ? `맨 위 보표는 <b>5단계 악보</b>(내 선율 + 가사)예요 — 음표·<b>가사 입력(L)</b>으로 고치면 4·5·8단계에도 그대로. 수노 반주는 노래가 들어오는 자리(원곡 ${v.vstart + 1}마디)에 맞춰 <b>보기로</b> 보여 줘요 — 반주를 고치려면 <b>편곡 노래</b>로 바꿔요.`
     : `맨 위 보표는 <b>5단계 악보</b>(내 선율 + 가사)예요. 음표를 고치거나 <b>가사 입력(L)</b>으로 글자를 바꾸면 4·5·8단계 악보에도 그대로 들어가요. 다 고쳤으면 <b>↻ 고친 노래에 편곡 다시 맞추기</b>.`;
   ed6.render();
 }
@@ -1678,7 +1686,7 @@ function syncAuto(v, quiet) {
   if (f.mode === 'vocal' && f.best.v >= .5) {
     const B = C.BAR, k = Math.round(f.best.o / B), r = f.best.o - k * B;
     if (r) { const was = S.pickup || 0, P = shiftSong(r); if (P !== false) { const before = (v.vstart || 0) + 1; v.vstart = Math.max(0, k); v.synced = 2;
-      toast(`수노 마디에 맞춰 노래 마디를 바로잡았어요 — ${P ? `못갖춘마디(${C.PICKUPS[P]} · ${P % 4 === 0 && C.BAR % 4 === 0 ? `노래가 ${(C.BAR - P) / 4 + 1}째 박에서 시작` : '박 사이에서 시작'})` : '갖춘마디'}${was !== P ? `(전 ${was ? C.PICKUPS[was] : '갖춘마디'})` : ''} · 노래는 원곡 ${v.vstart + 1}마디부터(전 ${before}마디)${ph ? ' · 수노 반주도 제 마디로' : ''} — 다르면 3단계 ‘못갖춘마디’에서 고쳐요`);
+      toast(`수노 마디에 맞춰 노래 마디를 바로잡았어요 — ${P ? `못갖춘마디(${C.PICKUPS[P]} · 노래가 ${C.pickupWhere(P)} 시작)` : '갖춘마디'}${was !== P ? `(전 ${was ? C.PICKUPS[was] : '갖춘마디'})` : ''} · 노래는 원곡 ${v.vstart + 1}마디부터(전 ${before}마디)${ph ? ' · 수노 반주도 제 마디로' : ''} — 다르면 3단계 ‘못갖춘마디’에서 고쳐요`);
       return true; } }
   }
   const gain = f.best.v - f.cur.v;
@@ -2512,10 +2520,19 @@ function a2sBuild() {
   libSave(); // 보관함에 — 빠르기·박자를 고치면 같은 칸을 새로
 }
 $('#a2sGrid').onchange = () => a2sBuild();
-$('#a2sMeter').onchange = () => { if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
+$('#a2sMeter').onchange = () => { fillA2sPick(); if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
 // 못갖춘마디 고르기(v30): 자동이 아니면 그 여린내기 가설만
 const a2sPickups = () => { const v = ($('#a2sPick') || {}).value; return v && v !== 'auto' ? [+v] : null; };
 $('#a2sPick').onchange = () => { if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
+// 못갖춘마디 목록(v31): 고른 박자(자동이면 4/4)에 맞춰 — 길이와 ‘노래가 몇째 박에서 시작’을 함께
+function fillA2sPick() {
+  const sel = $('#a2sPick'); if (!sel) return;
+  const mk = $('#a2sMeter').value !== 'auto' && C.METERS[$('#a2sMeter').value] ? $('#a2sMeter').value : '4/4', M = C.METERS[mk], bar = M.beats.reduce((a, v) => a + v, 0), keep = sel.value;
+  const name = u => { const old = C.METER.d; C.METER.d = M.d; try { return C.pickupName(u); } finally { C.METER.d = old; } };
+  sel.innerHTML = `<option value="auto">자동${$('#a2sMeter').value === 'auto' ? ' (목록은 4/4 기준)' : ''}</option>` + C.pickupUnits(bar).map(u => `<option value="${u}">${u ? `${name(u)} — ${C.pickupWhere(u, bar, M.d)}` : '갖춘마디 — 1박부터'}</option>`).join('');
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : 'auto';
+}
+fillA2sPick();
 $('#a2sSum').addEventListener('click', e => { const b = e.target.closest('[data-mt]'), r = A2.res; if (!b || !r || !r.mt) return; r.mt.pick = +b.dataset.mt; r.shift = 0; a2sBuild(); });
 $('#a2sLyr').addEventListener('change', () => { if (A2.res) a2sBuild(); });
 $('#a2sBpm').addEventListener('change', e => { const r = A2.res; if (!r) return; const v = +e.target.value; if (v >= 30 && v <= 220) { r.bpm = v; r.fixed = Math.abs(v - (r.q && r.gridBpm ? r.gridBpm : r.autoBpm * (r.mul || 1))) > .6; a2sBuild(); } });

@@ -790,3 +790,15 @@ body.kara-open{overflow:hidden}
 .ed-mkpop .mk-row i.dy{font-family:'Times New Roman',serif;font-style:italic;font-weight:700;font-size:14px}
 .ed-mkpop kbd{font:600 10.5px var(--mono);padding:1px 5px;border-radius:5px;background:var(--line-2);color:var(--ink-2)}
 .ed-mkpop .mk-row button.ghost{color:var(--mute)}
+
+/* 끌어서 악보 움직이기(v31) */
+.pan.scrollview{cursor:grab}.pan{user-select:none;-webkit-user-select:none}
+.pan.pan-on,.pan.pan-on *{cursor:grabbing!important}
+.editor.ly-mode .ed-score.pan{cursor:text}
+
+/* 마디 번호로 가기(v31) */
+.ed-barnav{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink-2);padding:0 4px}
+.ed-barnav input{width:58px;height:30px;padding:0 6px;border:1px solid var(--line);border-radius:8px;font:700 13px var(--mono);text-align:center;background:#fff}
+.ed-barnav input:focus{outline:2px solid var(--brand);outline-offset:1px}
+.ed-barnav small{font-weight:500;color:var(--mute);font-size:12px}
+.ed-score.scrollview{padding-right:min(70vw,900px)} /* 마지막 마디도 맨 왼쪽으로 옮길 수 있게 */

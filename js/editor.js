@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=30';
-import * as SC from './score.js?v=30';
-import * as SND from './sound.js?v=30';
+import * as C from './core.js?v=31';
+import * as SC from './score.js?v=31';
+import * as SND from './sound.js?v=31';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -11,6 +11,21 @@ const DYNS = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
 const ART_NAME = Object.fromEntries(ARTS.map(a => [a[0], a[1]]));
 let active = null;
 export const activeEditor = () => active;
+// 끌어서 악보 움직이기(v31): 가로로 긴 악보(스크롤 보기)를 마우스로 누른 채 좌우로 끌면 따라 움직인다 — 터치는 브라우저가 스스로
+export function dragPan(el, horiz = () => true, onDrag = null) {
+  let D = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !horiz() || el.scrollWidth <= el.clientWidth + 4 || e.target.closest('input,textarea,select,button,.ed-lybox')) return;
+    D = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, on: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!D) return; const dx = e.clientX - D.x;
+    if (!D.on) { if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(e.clientY - D.y)) { if (Math.abs(e.clientY - D.y) > 12) D = null; return; } D.on = true; el.classList.add('pan-on'); }
+    el.scrollLeft = D.sl - dx; e.preventDefault();
+  });
+  window.addEventListener('pointerup', () => { if (D && D.on) { el.classList.remove('pan-on'); onDrag && onDrag(); } D = null; });
+  el.classList.add('pan');
+}
 // 마디 복사 클립보드(v26) — 편집기끼리 함께 쓴다(8단계에서 복사해 6단계에 붙이기)
 let CLIP = null;
 
@@ -29,7 +44,7 @@ export function createEditor(host, opts) {
         <div class="ed-grp ed-plays"><button type="button" data-e="playall" class="pl" title="처음부터 듣기 (Space)">▶ 처음부터</button><button type="button" data-e="play" class="pl2" title="고른 마디부터 듣기">▶ 여기부터</button></div>
         <div class="ed-grp ed-speed" role="group" aria-label="재생 빠르기"><button type="button" data-sp="-1" title="느리게">−</button><b class="ed-spv" title="재생 빠르기(악보의 빠르기는 그대로)">100%</b><button type="button" data-sp="1" title="빠르게">＋</button></div>
         <div class="ed-grp ed-lygrp" hidden><button type="button" data-e="lyric" class="ed-lybtn" title="가사 입력 (L) — 음표를 누르고 글자를 친 뒤 띄어쓰기로 다음 음표">가사 입력</button></div>
-        <div class="ed-grp ed-view" role="group" aria-label="악보 보기"><button type="button" data-view="page">페이지 보기</button><button type="button" data-view="scroll">스크롤 보기</button></div>
+        <div class="ed-grp ed-view" role="group" aria-label="악보 보기"><button type="button" data-view="page">페이지 보기</button><button type="button" data-view="scroll">스크롤 보기</button></div><label class="ed-barnav" title="악보 왼쪽 시작점(페이지 보기는 맨 위)에 보이는 마디 — 숫자를 넣고 Enter면 그 마디가 맨 왼쪽(맨 위)으로">마디 <input type="number" class="ed-barin" min="1" step="1" inputmode="numeric" aria-label="마디 번호로 가기"><small class="ed-barof"></small></label>
         <div class="ed-grp ed-kgrp"><button type="button" data-e="marks" class="ed-mkbtn" title="표시 — 아티큘레이션(스타카토·악센트·테누토·마르카토·늘임표) · 셈여림 · 크레센도·디크레센도 · 이음줄 (X)">표시</button><button type="button" data-e="quant" class="ed-qbtn" title="퀀타이즈(다시 기보) — 노래·파트의 음 자리와 길이를 박에 맞춰 정리 (Q)">퀀타이즈</button><button type="button" data-e="keysig" class="ed-ksbtn" title="조표 바꾸기 — 고른 마디부터 전조·변조 (K)">조표</button><button type="button" data-e="timesig" class="ed-tsbtn" title="박자표 바꾸기 — 고른 마디부터·그 마디만 변박자 (M)">박자표</button><button type="button" data-e="concert" class="ed-cpbtn" hidden title="이조 악기를 기보음(연주자가 읽는 음)으로 볼지, 실음으로 볼지">이조 악보</button></div>
         <div class="ed-grp ed-prgrp"><button type="button" data-e="print" class="ed-prbtn" title="총보·파트보 인쇄 (Ctrl+P)">인쇄</button></div>
       </div>
@@ -71,14 +86,44 @@ export function createEditor(host, opts) {
     const w = scroll ? Math.max(900, m.bars * Math.min(380, Math.max(170, 40 + avgPerBar(marks, m.bars) * 20))) : (opts.staffwidth || 980);
     E.tune = SC.renderAbc(scoreEl, abc, { click: onClick, staffwidth: w, fixed: scroll });
     const c = document.createElement('div'); c.className = 'ed-cursor'; c.hidden = true; scoreEl.appendChild(c);
-    E.tl = null; E.els = null;
+    E.tl = null; E.els = null; E.bp = null;
     if (scroll) stickyHead();
+    requestAnimationFrame(() => { E.bp = null; barShow(); }); // 시작점 마디 번호
     host.querySelector('.ed-lygrp').hidden = !opts.lyric || lyVoice() < 0;
     host.querySelector('.ed-prgrp').hidden = scroll; // 인쇄는 페이지 보기에서
     const cp = host.querySelector('.ed-cpbtn'); cp.hidden = !hasTr; cp.textContent = E.concert ? '실음 악보' : '이조 악보'; cp.classList.toggle('on', !E.concert);
     host.querySelector('.ed-ksbtn').hidden = !opts.keyMap; host.querySelector('.ed-tsbtn').hidden = !opts.meterMap;
     paintSel(); speedUI();
     if (LY.on) requestAnimationFrame(lyPlace);
+  }
+  // ── 마디 번호로 가기(v31): 악보 시작점(스크롤 보기는 왼쪽, 페이지 보기는 맨 위)에 보이는 마디를 보여 주고, 숫자를 넣으면 그 마디로 ──
+  function barPos() { // 악보에 찍힌 마디 번호(abcjs 마디 번호) → 그 마디 첫 음(쉼표) 자리
+    if (E.bp) return E.bp;
+    const sr = scoreEl.getBoundingClientRect(), at = new Map();
+    const lineTop = new Map();
+    scoreEl.querySelectorAll('.abcjs-note, .abcjs-rest').forEach(el => { if (el.closest('.ed-head')) return; let mm = null, ln = 0; for (const c of el.classList) { if (c.startsWith('abcjs-mm')) mm = +c.slice(8); else if (/^abcjs-l\d+$/.test(c)) ln = +c.slice(7); } if (mm == null) return;
+      const r = el.getBoundingClientRect(); if (!r.width) return; const x = r.left - sr.left + scoreEl.scrollLeft, y = r.top + window.scrollY;
+      lineTop.set(ln, Math.min(lineTop.get(ln) ?? Infinity, y));
+      const o = at.get(mm); if (!o) at.set(mm, { x, ln }); else { o.x = Math.min(o.x, x); o.ln = Math.min(o.ln, ln); } });
+    at.forEach(p => { p.y = lineTop.get(p.ln) ?? 0; });
+    // 찍힌 번호와 abcjs 마디 차례의 차이(못갖춘마디·전주가 있으면 다를 수 있다)
+    let off = 1; const bn = scoreEl.querySelector('.abcjs-bar-number');
+    if (bn) { const n = parseInt(bn.textContent, 10), r = bn.getBoundingClientRect(); let best = null, bd = 1e9; at.forEach((p, mm) => { const d = Math.abs(p.y - (r.top + window.scrollY)) + Math.abs(p.x - (r.left - sr.left + scoreEl.scrollLeft)) * .2; if (d < bd) { bd = d; best = mm; } }); if (Number.isFinite(n) && best != null) off = n - best; }
+    const list = [...at.entries()].sort((a, b) => a[0] - b[0]).map(([mm, p]) => ({ no: mm + off, ...p }));
+    return (E.bp = { list, max: list.length ? list[list.length - 1].no : 0 });
+  }
+  const headW = () => { const h = scoreEl.querySelector('.ed-head'); return h ? parseFloat(h.style.width) || 0 : 0; }; // 왼쪽에 고정되는 보표 머리 너비(숨어 있어도)
+  function barNow() {
+    const { list } = barPos(); if (!list.length) return null;
+    if (E.view === 'scroll') { const edge = scoreEl.scrollLeft + headW() + 16; let cur = list[0]; list.forEach(b => { if (b.x <= edge) cur = b; }); return cur.no; }
+    const top = window.scrollY + 260; let ln = list[0].ln; list.forEach(b => { if (b.y <= top) ln = Math.max(ln, b.ln); }); return (list.find(b => b.ln === ln) || list[0]).no; // 맨 위에 보이는 줄의 첫 마디
+  }
+  function barShow() { const inp = host.querySelector('.ed-barin'); if (!inp || document.activeElement === inp) return; const n = barNow(); inp.value = n == null ? '' : n; inp.max = barPos().max || ''; host.querySelector('.ed-barof').textContent = barPos().max ? `/ ${barPos().max}` : ''; }
+  function goBarNo(n) {
+    const { list, max } = barPos(); if (!list.length) return; n = Math.max(list[0].no, Math.min(max, Math.round(n)));
+    const b = list.find(x => x.no === n) || list.find(x => x.no > n) || list[list.length - 1];
+    if (E.view === 'scroll') scoreEl.scrollTo({ left: Math.max(0, b.x - headW() - 10), behavior: 'smooth' });
+    else window.scrollTo({ top: Math.max(0, b.y - 240), behavior: 'smooth' });
   }
   // 스크롤 보기: 피날레처럼 왼쪽에 보표 시작·음자리표·조표·악기 이름을 고정해 둔다
   function stickyHead() {
@@ -102,7 +147,7 @@ export function createEditor(host, opts) {
     const h = document.createElement('div'); h.className = 'ed-head'; h.setAttribute('aria-hidden', 'true');
     h.style.top = (sr.top - scoreEl.getBoundingClientRect().top + scoreEl.scrollTop) + 'px'; h.style.width = edge + 'px'; h.style.height = sr.height + 'px';
     h.appendChild(c); scoreEl.appendChild(h);
-    const sync = () => { const x = scoreEl.scrollLeft; h.hidden = x < 2; h.style.transform = `translateX(${x}px)`; };
+    const sync = () => { const x = scoreEl.scrollLeft; h.hidden = x < 2; h.style.transform = `translateX(${x}px)`; barShowSoon(); };
     scoreEl.onscroll = sync; sync();
   }
   // 음표 SVG 요소 찾기: 한 번 훑어 표를 만든다(음표마다 악보 전체를 뒤지지 않게)
@@ -154,6 +199,7 @@ export function createEditor(host, opts) {
     host.querySelectorAll('[data-len]').forEach(b => b.classList.toggle('on', +b.dataset.len === n.d));
   }
   function onClick(el) {
+    if (E.dragged && Date.now() - E.dragged < 220) return; // 끌어서 움직인 뒤 손을 뗀 것은 고르기가 아님
     active = api;
     const m = markAt(Math.max(el.startChar, (el.endChar || el.startChar + 1) - 1)); if (!m) return;
     const v = voiceOf(m.vi);
@@ -485,6 +531,14 @@ export function createEditor(host, opts) {
   });
   host.addEventListener('pointerdown', () => { active = api; });
   scoreEl.addEventListener('pointerdown', e => { E.shift = e.shiftKey; }, true);
+  dragPan(scoreEl, () => E.view === 'scroll', () => { E.dragged = Date.now(); });
+  let bsT = 0; const barShowSoon = () => { if (bsT) return; bsT = requestAnimationFrame(() => { bsT = 0; if (host.offsetParent) barShow(); }); };
+  window.addEventListener('scroll', () => { if (E.view !== 'scroll') barShowSoon(); }, { passive: true });
+  window.addEventListener('resize', () => { E.bp = null; barShowSoon(); });
+  { const inp = host.querySelector('.ed-barin');
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); goBarNo(+inp.value || 1); inp.blur(); } if (e.key === 'Escape') { inp.blur(); barShow(); } });
+    inp.addEventListener('change', () => goBarNo(+inp.value || 1));
+    inp.addEventListener('focus', () => inp.select()); }
   function onKey(e) {
     if (active !== api || !host.offsetParent || e.target.closest('input,textarea,select')) return false;
     if (host.querySelector('.ed-mkpop') && markKey(e)) return true; // 표시 창이 열려 있으면 한 글자 단축키

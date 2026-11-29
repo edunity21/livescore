@@ -75,7 +75,7 @@ export function meterKeyOf(num, den) {
 export const METER = { pickup: 0, key: '4/4', n: 4, d: 4, beats: [4, 4, 4, 4], groups: [8, 8], kind: 'simple', lineBars: 2 };
 export let BAR = 16; // 한 마디 칸 수(박자에 따라) — 다른 모듈은 이 값을 그대로 따라간다(ES 모듈 살아 있는 묶음)
 export let LINE = 32; // 가사 한 줄 칸 수 = lineBars 마디
-export const PICKUPS = { 0: '갖춘마디', 2: '반 박(♪)', 4: '1박(♩)', 6: '1박 반(♩.)', 8: '2박', 12: '3박' };
+export const PICKUPS = { 0: '갖춘마디', 1: '16분 하나(♬)', 2: '반 박(♪)', 3: '점8분(♪.)', 4: '1박(♩)', 6: '1박 반', 8: '2박', 10: '2박 반', 12: '3박', 14: '3박 반' };
 export const is44 = () => METER.key === '4/4';
 // 박자표 글: 혼합박자는 묶음을 보이게(3+2/4 · 2+2+3/8)
 export function meterSig() { const u = 16 / METER.d; return { num: METER.kind === 'mixed' ? METER.groups.map(g => g / u).join('+') : String(METER.n), den: METER.d }; }
@@ -90,8 +90,7 @@ export function setMeter(key = '4/4', lineBars) {
   if (!TEMP) { BARMAP.base = k; BARMAP.starts = [0]; } // 변박자 바탕 박자
   // 못갖춘마디 고르기: 마디보다 짧은 8분음표 칸 묶음
   Object.keys(PICKUPS).forEach(x => delete PICKUPS[x]);
-  if (k === '4/4') Object.assign(PICKUPS, { 0: '갖춘마디', 2: '반 박(♪)', 4: '1박(♩)', 6: '1박 반(♩.)', 8: '2박', 12: '3박' });
-  else { PICKUPS[0] = '갖춘마디'; for (let u = 2; u < BAR; u += 2) PICKUPS[u] = pickupName(u); }
+  pickupUnits(BAR).forEach(u => { PICKUPS[u] = pickupName(u); });
   return METER;
 }
 // ── 변박자(v22): 마디마다 박자 — [{ bar, meter, one? }] 그 마디부터 그 박자(one이면 그 마디만, 다음 마디는 앞 박자로) ──
@@ -136,10 +135,22 @@ export function useMeter(k, fn) {
 export function meterSigOf(k) { const m = METERS[k] || METERS['4/4'], u = 16 / m.d; return { num: m.kind === 'mixed' ? m.groups.map(g => g / u).join('+') : String(m.n), den: m.d }; }
 export const meterChg = b => b > 0 && BARMAP.list.length > 0 && meterAtBar(b) !== meterAtBar(b - 1);
 // 못갖춘마디 이름: 홑박자는 박(♩), 8분 박자는 ♪ 개수
+// 못갖춘마디(여린내기) 고르기(v31): 8분 칸은 모두, 16분 칸은 한 박 안(16분 하나·점8분) — 마디가 짧으면(12칸 이하) 16분 칸 모두
+export function pickupUnits(bar = BAR) { const o = [0]; for (let u = 1; u < bar; u++) if (u % 2 === 0 || u < 4 || bar <= 12) o.push(u); return o; }
 export function pickupName(u) {
   if (!u) return '갖춘마디';
-  if (METER.d === 8) return `♪ ${u / 2}개`;
-  return u % 4 === 0 ? `${u / 4}박` : u === 2 ? '반 박(♪)' : `${Math.floor(u / 4)}박 반`;
+  if (METER.d === 8) return u % 2 ? (u === 1 ? '16분 하나' : `♪ ${(u - 1) / 2}개 + 16분`) : `♪ ${u / 2}개`;
+  const b = Math.floor(u / 4), r = u % 4, R = { 1: '16분', 2: '반', 3: '점8분' };
+  if (!b) return { 1: '16분 하나(♬)', 2: '반 박(♪)', 3: '점8분(♪.)' }[r];
+  return r ? `${b}박 ${R[r]}` : b === 1 ? '1박(♩)' : `${b}박`;
+}
+// 그 못갖춘마디면 노래가 마디 몇째 박(8분)에서 시작하는지 — '4째 박에서' · '3째 박 뒷박에서'
+export function pickupWhere(u, bar = BAR, d = METER.d) {
+  if (!u) return '1박부터';
+  const p = bar - u;
+  if (d === 8) return p % 2 ? `${Math.floor(p / 2) + 1}째 8분 16분 뒤에서` : `${p / 2 + 1}째 8분에서`;
+  const bt = Math.floor(p / 4) + 1, r = p % 4;
+  return r === 0 ? `${bt}째 박에서` : r === 2 ? `${bt}째 박 뒷박에서` : r === 1 ? `${bt}째 박 둘째 16분에서` : `${bt}째 박 넷째 16분에서`;
 }
 // 마디 안 박 시작 칸 · 묶음 시작 칸
 export const beatStarts = () => { const o = []; let a = 0; METER.beats.forEach(b => { o.push(a); a += b; }); return o; };
