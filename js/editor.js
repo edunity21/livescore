@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=32';
-import * as SC from './score.js?v=32';
-import * as SND from './sound.js?v=32';
+import * as C from './core.js?v=33';
+import * as SC from './score.js?v=33';
+import * as SND from './sound.js?v=33';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -90,7 +90,7 @@ export function createEditor(host, opts) {
     if (scroll) stickyHead();
     requestAnimationFrame(() => { E.bp = null; barShow(); }); // 시작점 마디 번호
     host.querySelector('.ed-lygrp').hidden = !opts.lyric || lyVoice() < 0;
-    host.querySelector('.ed-prgrp').hidden = scroll; // 인쇄는 페이지 보기에서
+    host.querySelector('.ed-prgrp').hidden = false; // 인쇄는 보기와 상관없이 A4 쪽으로 다시 그린다(v33)
     const cp = host.querySelector('.ed-cpbtn'); cp.hidden = !hasTr; cp.textContent = E.concert ? '실음 악보' : '이조 악보'; cp.classList.toggle('on', !E.concert);
     host.querySelector('.ed-ksbtn').hidden = !opts.keyMap; host.querySelector('.ed-tsbtn').hidden = !opts.meterMap;
     paintSel(); speedUI();
@@ -1014,7 +1014,14 @@ export function createEditor(host, opts) {
   const TRN = { 2: 'B♭ 악기', 9: 'E♭ 악기', 14: 'B♭ 악기(한 옥타브 위)', 21: 'E♭ 악기(한 옥타브 위)', '-3': 'A 악기', 7: 'F 악기' };
   const transLabel = t => TRN[t] || `${t > 0 ? '+' : ''}${t}반음`;
   function doPrint(pages, scale = 1) {
-    const m = E.model;
+    if (!buildPrint(pages, scale)) return;
+    setTimeout(() => window.print(), 120);
+  }
+  // 인쇄 쪽 만들기(v33): 보기(페이지·스크롤)와 상관없이 A4 쪽으로 — ‘PDF로 인쇄’·브라우저 인쇄(Ctrl+P)도 이것으로
+  function buildPrint(pages, scale = 1) {
+    if (!E.model) render();
+    const m = E.model; if (!m || !m.voices.length) return false;
+    if (!pages) pages = [{ vs: m.voices, label: '총보' }];
     let box = document.getElementById('lsPrint');
     if (!box) { box = document.createElement('div'); box.id = 'lsPrint'; document.body.appendChild(box); }
     box.innerHTML = '';
@@ -1049,9 +1056,9 @@ export function createEditor(host, opts) {
     document.body.classList.add('ls-printing');
     const done = () => { document.body.classList.remove('ls-printing'); box.innerHTML = ''; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
-    setTimeout(() => window.print(), 120);
+    return true;
   }
 
-  const api = { render, onKey, midiPitch, follow, setView, clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
+  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
   return api;
 }

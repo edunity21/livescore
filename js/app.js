@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=32';
-import * as SND from './sound.js?v=32';
-import * as MIDI from './midi.js?v=32';
-import * as SC from './score.js?v=32';
-import * as HUM from './hum.js?v=32';
+import * as C from './core.js?v=33';
+import * as SND from './sound.js?v=33';
+import * as MIDI from './midi.js?v=33';
+import * as SC from './score.js?v=33';
+import * as HUM from './hum.js?v=33';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=32';
-import * as PLUS from './plus.js?v=32';
-import * as ORCH from './orch.js?v=32';
-import * as CAM from './cam.js?v=32';
-import * as A2S from './a2s.js?v=32';
-import * as A2Q from './a2q.js?v=32';
-import * as MXL from './mxl.js?v=32';
+import { createEditor, activeEditor } from './editor.js?v=33';
+import * as PLUS from './plus.js?v=33';
+import * as ORCH from './orch.js?v=33';
+import * as CAM from './cam.js?v=33';
+import * as A2S from './a2s.js?v=33';
+import * as A2Q from './a2q.js?v=33';
+import * as MXL from './mxl.js?v=33';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1962,7 +1962,10 @@ $('#exMid').onclick = () => {
   const tr = fromZero(ps.map(p => ({ name: p.name || p.sub || '키보드 왼손', program: p.program, channel: p.drum ? 9 : undefined, notes: p.notes })), st);
   download(MIDI.writeMidi(tr, S.tempo, [C.METER.n, C.METER.d]), fileBase() + '.mid');
 };
-$('#exPdf').onclick = () => { go(8); setTimeout(() => window.print(), 300); };
+// PDF로 인쇄(v33): 화면을 그대로 찍지 않고 편집기의 인쇄 쪽(A4 총보 — 제목·머리글·쪽마다 한 단씩)으로. 스크롤 보기여도 같다
+$('#exPdf').onclick = () => { if (U.step !== 8) go(8); setTimeout(() => ed8.print(), 200); };
+// 브라우저 인쇄(Ctrl+P)도 6·8단계면 A4 악보 쪽으로
+window.addEventListener('beforeprint', () => { if (document.body.classList.contains('ls-printing')) return; const ed = U.step === 8 ? ed8 : U.step === 6 && !$('#edCard').hidden ? ed6 : null; if (ed) ed.preparePrint(); });
 async function mp3(btn, tracks, name) {
   if (!S.melody.length) return toast('아직 선율이 없어요');
   const b = btn.querySelector('b'), t = b.textContent; btn.disabled = true; b.textContent = 'MP3 만드는 중…';
