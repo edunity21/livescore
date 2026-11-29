@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=29';
-import * as SND from './sound.js?v=29';
-import * as MIDI from './midi.js?v=29';
-import * as SC from './score.js?v=29';
-import * as HUM from './hum.js?v=29';
+import * as C from './core.js?v=30';
+import * as SND from './sound.js?v=30';
+import * as MIDI from './midi.js?v=30';
+import * as SC from './score.js?v=30';
+import * as HUM from './hum.js?v=30';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=29';
-import * as PLUS from './plus.js?v=29';
-import * as ORCH from './orch.js?v=29';
-import * as CAM from './cam.js?v=29';
-import * as A2S from './a2s.js?v=29';
-import * as A2Q from './a2q.js?v=29';
-import * as MXL from './mxl.js?v=29';
+import { createEditor, activeEditor } from './editor.js?v=30';
+import * as PLUS from './plus.js?v=30';
+import * as ORCH from './orch.js?v=30';
+import * as CAM from './cam.js?v=30';
+import * as A2S from './a2s.js?v=30';
+import * as A2Q from './a2q.js?v=30';
+import * as MXL from './mxl.js?v=30';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -468,7 +468,8 @@ $('#pickSel').onchange = e => {
     ask(`첫 음이 ${P ? '못갖춘마디(여린내기)' : '1마디 첫 박'}에서 시작하도록 선율 전체를 ${Math.abs(sh) / 4}박 ${sh < 0 ? '앞으로' : '뒤로'} 옮길까요? 옮기지 않으면 마디 나눔만 바뀌어요.`, () => {
       pushHist(); S.melody = S.melody.map(n => ({ ...n, s: n.s + sh })).filter(n => n.s >= -P);
       if (S.take) { const tu = 60 / S.take.tempo / 4; S.take.events = S.take.events.map(x => ({ ...x, t: +(x.t + sh * tu).toFixed(4) })); }
-      save(); refresh(); toast('선율을 옮겼어요');
+      S.arr.versions.forEach(x => { if (x.source === 'auto') { rebuildParts(x, S.melody); if (x.settings) x.vocal = C.styleVocal(S.melody, x.settings, x.variant, S.key); } else x.synced = 0; }); S.arr.nv = null; // 편곡도 새 마디에(수노는 8단계에서 다시 맞춤)
+      save(); refresh(); toast('선율을 옮겼어요 — 가사 줄·코드·편곡도 새 마디에 맞췄어요');
     }, '옮기기');
   }
 };
@@ -1627,6 +1628,29 @@ function nudgeVer(v, d) { // 수노 편곡 전체를 d칸 옮김 — 0보다 앞
   v.vstart = (v.vstart || 0) + add; v.nudge = (v.nudge || 0) + dd;
   const end = Math.max(0, ...all().map(n => n.s + n.d)); v.bars = Math.min(200, Math.max(2, Math.ceil(end / C.BAR)));
 }
+// 수노 마디 자리 되살리기(v30): 수노 드럼(심벌은 마디 첫 박, 큰북 1·3박, 작은북 2·4박)·베이스 긴 음으로 마디 첫 박을 찾아 반주를 제 마디에
+function sunoPhase(v) {
+  const B = C.BAR, bt = (C.METER.beats && C.METER.beats[0]) || 4, nb = Math.round(B / bt); if (nb !== 4) return 0; // 4/4만
+  const sc = [0, 0, 0, 0], drums = (v.src && v.src.drums) || (v.parts.find(p => isDrum(p)) || {}).notes || [];
+  drums.forEach(n => { if (n.s % bt) return; const at = ((n.s / bt) % 4 + 4) % 4, kit = n.kit || [];
+    if (kit.includes('crash')) sc[at] += 4; if (kit.includes('kick')) { sc[at] += .5; sc[(at + 2) % 4] += .5; } if (kit.includes('snare')) { sc[(at + 3) % 4] += .6; sc[(at + 1) % 4] += .6; } });
+  const bass = (v.src && v.src.bass) || (v.parts.find(p => p.inst === 'bass') || {}).notes || [];
+  bass.forEach(n => { if (n.s % bt) return; const at = ((n.s / bt) % 4 + 4) % 4, w = Math.min(4, n.d / bt) * 1.5; sc[at] += w; sc[(at + 2) % 4] += w * .4; });
+  let k = 0; for (let i = 1; i < 4; i++) if (sc[i] > sc[k]) k = i;
+  if (!k || sc[k] < sc[0] * 1.15 || sc[k] < 6) return 0;
+  const d = (k <= 2 ? -k : 4 - k) * bt; nudgeVer(v, d); return d;
+}
+// 노래 마디 바로잡기(v30): 수노 노래와 박 단위로 맞는 자리가 마디 사이(r)면 — 수노 마디가 맞으니 노래를 r만큼 옮기고 못갖춘마디를 다시 정한다
+function shiftSong(r) {
+  const mel = S.melody.filter(n => n.p != null); if (!mel.length) return false;
+  const first = Math.min(...mel.map(n => n.s)) + r, P = first < 0 ? -first : 0;
+  if (P && !C.PICKUPS[P]) return false;
+  pushHist(); S.melody = S.melody.map(n => ({ ...n, s: n.s + r })); S.pickup = P; C.METER.pickup = P;
+  if (S.take) { const tu = 60 / S.take.tempo / 4; S.take.events = S.take.events.map(x => ({ ...x, t: +(x.t + r * tu).toFixed(4) })); }
+  S.arr.versions.forEach(x => { if (x.source === 'auto') { rebuildParts(x, S.melody); if (x.settings) x.vocal = C.styleVocal(S.melody, x.settings, x.variant, S.key); } });
+  S.arr.nv = null; if (S.base) S.base = S.base.map(n => ({ ...n, s: n.s + r }));
+  return P;
+}
 // 박 격자 되살리기(v28): 수노 반주 음의 첫 자리가 8분·박 격자에서 몇 칸 밀려 있으면(앞서 칸 단위로 옮긴 경우) 격자로 되돌린다
 function gridFix(v) {
   const ns = v.parts.flatMap(p => p.notes).filter(n => n.s >= 0); if (ns.length < 16) return 0;
@@ -1648,8 +1672,15 @@ function syncUI() {
   put($('#etSync8'), v); put($('#etSync6'), sv);
 }
 function syncAuto(v, quiet) {
-  const gf = gridFix(v);
+  const gf = gridFix(v), ph = sunoPhase(v);
   const f = syncFind(v); if (!f) { if (!quiet) toast('맞출 노래 음이 부족해요'); return false; }
+  // 수노 노래와 견줘 마디 사이(박 단위)에서 맞으면: 노래 쪽 마디가 어긋난 것 — 노래를 옮기고 못갖춘마디를 바로잡는다
+  if (f.mode === 'vocal' && f.best.v >= .5) {
+    const B = C.BAR, k = Math.round(f.best.o / B), r = f.best.o - k * B;
+    if (r) { const was = S.pickup || 0, P = shiftSong(r); if (P !== false) { const before = (v.vstart || 0) + 1; v.vstart = Math.max(0, k); v.synced = 2;
+      toast(`수노 마디에 맞춰 노래 마디를 바로잡았어요 — ${P ? `못갖춘마디(${C.PICKUPS[P]} · ${P % 4 === 0 && C.BAR % 4 === 0 ? `노래가 ${(C.BAR - P) / 4 + 1}째 박에서 시작` : '박 사이에서 시작'})` : '갖춘마디'}${was !== P ? `(전 ${was ? C.PICKUPS[was] : '갖춘마디'})` : ''} · 노래는 원곡 ${v.vstart + 1}마디부터(전 ${before}마디)${ph ? ' · 수노 반주도 제 마디로' : ''} — 다르면 3단계 ‘못갖춘마디’에서 고쳐요`);
+      return true; } }
+  }
   const gain = f.best.v - f.cur.v;
   if (f.best.o === f.cur.o || (quiet && (gain < .12 || f.best.v < .45))) { v.synced = 2; if (gf && quiet) toast('수노 반주가 박에서 조금 밀려 있어 박 격자로 되돌렸어요'); if (!quiet) toast(`지금 자리가 가장 잘 맞아요 — 원곡 ${(v.vstart || 0) + 1}마디부터(어울림 ${Math.round(f.cur.v * 100)}%)`); return false; }
   const was = (v.vstart || 0) + 1; syncApply(v, f.best.o);
@@ -1892,7 +1923,7 @@ const ed8 = createEditor($('#ed8'), {
 const info8 = () => `${scoreBars()}마디 · 가사 · 코드 · 파트 ${fullVoices(S.melody).voices.length} · 음표를 눌러 바로 고쳐요`;
 function r8() {
   fitBars();
-  { const v = chosen(); if (v && v.source === 'suno' && v.synced !== 2 && S.melody.length) { syncAuto(v, true); v.synced = 2; save(); } } // 노래·반주 어긋남을 한 번 살펴 맞춘다(v28: 박 격자도) // 노래·반주 어긋남을 한 번 살펴 맞춘다
+  { const v = chosen(); if (v && v.source === 'suno' && (v.synced || 0) < 3 && S.melody.length) { syncAuto(v, true); v.synced = 3; save(); } } // 노래·반주 어긋남을 한 번 살펴 맞춘다(v30: 박 격자·수노 마디·못갖춘마디도) // 노래·반주 어긋남을 한 번 살펴 맞춘다
   syncUI();
   ed8.render(); keyCtl($('#etKey8'), S.key);
   $('#scoreInfo').textContent = info8(); $('#h8score').textContent = isOrch() ? '관현악 총보' : chosen() ? '밴드 총보' : '노래 악보';
@@ -2398,8 +2429,8 @@ function a2sGrid() {
     }
     const cb = r.half ? A2S.halfShift(r.cv.beats) : r.cv.beats; // 반 박 밀기는 고른 박에서
     // 박자 찾기(v17): 박자 × 세는 박 크기 × 가사 한 줄 마디 수 가설을 견준다(가사 태그의 박자는 힌트로)
-    const want = $('#a2sMeter').value || 'auto', lyr = $('#a2sLyr').value, mkey = [key, r.half, want, $('#a2sGrid').value, lyr].join('|');
-    if (!r.mt || r.mt.key !== mkey) r.mt = { key: mkey, want, pick: 0, list: A2Q.findMeter({ notes: r.notes, lyrics: lyr, beats: cb, regions: r.regions, mode: $('#a2sGrid').value, meters: want === 'auto' ? null : [want], extra: r.mh || null }) };
+    const want = $('#a2sMeter').value || 'auto', lyr = $('#a2sLyr').value, pk = a2sPickups(), mkey = [key, r.half, want, $('#a2sGrid').value, lyr, pk ? pk.join() : 'a'].join('|');
+    if (!r.mt || r.mt.key !== mkey) r.mt = { key: mkey, want, pick: 0, list: A2Q.findMeter({ notes: r.notes, lyrics: lyr, beats: cb, regions: r.regions, mode: $('#a2sGrid').value, meters: want === 'auto' ? null : [want], extra: r.mh || null, pickups: pk }) };
     const h = r.mt.list[r.mt.pick] || r.mt.list[0];
     const geo = A2Q.meterGeom(h ? h.meter : '4/4', h ? h.lineBars : 0, h && h.tail || null);
     r.gridBpm = h ? h.bpm * geo.U / 4 : (r.cv.cands && r.cv.cands[0] && r.cv.cands[0].bpm || 0); // 고른 박자의 빠르기(♩, 노래하는 곳의 가운데 값)
@@ -2458,7 +2489,7 @@ const tailMap = song => song && song.tail ? song.lines.map((_, i) => ({ bar: i *
 function a2sBuild() {
   const r = A2.res; if (!r) return;
   const mode = $('#a2sGrid').value, g = a2sGrid();
-  const song = r.q ? (g.h && !r.shift && g.h.song ? g.h.song : A2Q.buildSongQ({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, regions: r.regions, mode, shift: r.shift, meter: g.meter, lineBars: g.lineBars, tail: g.tail || null }))
+  const song = r.q ? (g.h && !r.shift && g.h.song ? g.h.song : A2Q.buildSongQ({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, regions: r.regions, mode, shift: r.shift, meter: g.meter, lineBars: g.lineBars, tail: g.tail || null, ...(a2sPickups() ? { pickups: a2sPickups() } : {}) }))
     : A2S.buildSong({ notes: r.notes, lyrics: $('#a2sLyr').value, beats: g.beats, bar1: g.bar1, grid: mode === 'auto' ? 2 : +mode, regions: r.regions, dp: !!r.midi });
   A2.song = song; A2.grid = song && song.grid ? song.grid : g;
   if (song && song.grid) r.cut = song.cut;
@@ -2482,6 +2513,9 @@ function a2sBuild() {
 }
 $('#a2sGrid').onchange = () => a2sBuild();
 $('#a2sMeter').onchange = () => { if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
+// 못갖춘마디 고르기(v30): 자동이 아니면 그 여린내기 가설만
+const a2sPickups = () => { const v = ($('#a2sPick') || {}).value; return v && v !== 'auto' ? [+v] : null; };
+$('#a2sPick').onchange = () => { if (A2.res) { A2.res.shift = 0; a2sBuild(); } };
 $('#a2sSum').addEventListener('click', e => { const b = e.target.closest('[data-mt]'), r = A2.res; if (!b || !r || !r.mt) return; r.mt.pick = +b.dataset.mt; r.shift = 0; a2sBuild(); });
 $('#a2sLyr').addEventListener('change', () => { if (A2.res) a2sBuild(); });
 $('#a2sBpm').addEventListener('change', e => { const r = A2.res; if (!r) return; const v = +e.target.value; if (v >= 30 && v <= 220) { r.bpm = v; r.fixed = Math.abs(v - (r.q && r.gridBpm ? r.gridBpm : r.autoBpm * (r.mul || 1))) > .6; a2sBuild(); } });
