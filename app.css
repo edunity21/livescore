@@ -862,3 +862,18 @@ button.cell{font:inherit;color:inherit;margin:0}
 .lcheck li[data-go]{cursor:pointer}
 .lcheck li[data-go]:hover b{text-decoration:underline}
 @media (max-width:720px){ .lp-k{display:none} .lyin{flex-basis:100%;order:5} }
+
+/* 5단계 타이프 인 스코어(v39): 가사만 고치는 편집기 */
+.ed-lyonly .ed-tools>.ed-grp:not(.ed-plays):not(.ed-view):not(.ed-lygrp):not(.ed-speed){display:none!important}
+.ed-lyonly .ed-hint{display:none}
+.ed-lyonly .ed-fold{display:none!important}
+.ed-lyonly .ed-bar{position:static;box-shadow:none;background:var(--surface-2)}
+.ed-lyonly .ed-what{font-weight:600;font-size:13px;color:var(--ink-2)}
+.ed-lyonly .abcjs-note{cursor:text}
+.ed5{margin-top:6px}
+.h2row h2 small{font-size:12px;font-weight:500;color:var(--mute);margin-left:6px}
+/* 못갖춘마디 표시(v39) */
+.cell.pk{background:#fbf5e8;border-color:#e3cf9f}
+.cell .pkt{font-style:normal;font-size:9.5px;font-weight:800;color:#9A6B1F;line-height:1;margin:-1px 0 2px}
+.cbar.pk{background:#fbf5e8;border-color:#e3cf9f}
+.cbar.pk em{color:#9A6B1F}

@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=38';
-import * as SND from './sound.js?v=38';
-import * as MIDI from './midi.js?v=38';
-import * as SC from './score.js?v=38';
-import * as HUM from './hum.js?v=38';
+import * as C from './core.js?v=39';
+import * as SND from './sound.js?v=39';
+import * as MIDI from './midi.js?v=39';
+import * as SC from './score.js?v=39';
+import * as HUM from './hum.js?v=39';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=38';
-import * as PLUS from './plus.js?v=38';
-import * as ORCH from './orch.js?v=38';
-import * as CAM from './cam.js?v=38';
-import * as A2S from './a2s.js?v=38';
-import * as A2Q from './a2q.js?v=38';
-import * as MXL from './mxl.js?v=38';
+import { createEditor, activeEditor } from './editor.js?v=39';
+import * as PLUS from './plus.js?v=39';
+import * as ORCH from './orch.js?v=39';
+import * as CAM from './cam.js?v=39';
+import * as A2S from './a2s.js?v=39';
+import * as A2Q from './a2q.js?v=39';
+import * as MXL from './mxl.js?v=39';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -100,8 +100,8 @@ addEventListener('storage', e => {
     catch (x) { toast('다른 탭의 내용을 읽지 못했어요'); }
   }, '그 내용으로 바꾸기');
 });
-function pushHist() { U.hist.push(JSON.stringify(S.melody)); if (U.hist.length > 60) U.hist.shift(); }
-function undo() { if (!U.hist.length) return toast('되돌릴 것이 없어요'); S.melody = JSON.parse(U.hist.pop()); save(); refresh(); }
+function pushHist(ly) { U.hist.push(JSON.stringify(ly ? { m: S.melody, l: S.lyrics } : S.melody)); if (U.hist.length > 60) U.hist.shift(); } // ly: 가사 줄도 함께(5단계)
+function undo() { if (!U.hist.length) return toast('되돌릴 것이 없어요'); const h = JSON.parse(U.hist.pop()); if (Array.isArray(h)) S.melody = h; else { S.melody = h.m; S.lyrics = h.l; } save(); refresh(); }
 
 function totalBars() {
   const end = Math.max(0, ...S.melody.map(n => n.s + n.d));
@@ -187,7 +187,7 @@ function drawRoll(cv, o) {
   const W = Math.max(280, need > wrap.clientWidth ? need : cv.clientWidth);
   if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px'; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const P0 = o.from == null ? (S.pickup || 0) : 0; // 못갖춘마디 자리도 보이게
+  const PK = o.from == null ? (S.pickup || 0) : 0, P0 = PK ? C.BAR : 0; // 못갖춘마디: 1마디 앞 마디를 통째로 보이고, 여린내기 자리는 금빛(v39)
   const from = o.from != null ? o.from * C.BAR : -P0, bars = o.bars, U16 = bars * C.BAR + P0;
   const all = o.layers.flatMap(l => l.notes).filter(n => n && n.p != null);
   let lo = all.length ? Math.min(...all.map(n => n.p)) - 1 : 57, hi = all.length ? Math.max(...all.map(n => n.p)) + 1 : 79;
@@ -202,11 +202,17 @@ function drawRoll(cv, o) {
     if (black) { g.fillStyle = '#f4f4f4'; g.fillRect(L, y(p), W - L - R, rowH); }
     if (C.pc(p) === 0) { g.fillStyle = '#6e6e6e'; g.font = '10px "Noto Sans KR",sans-serif'; g.textBaseline = 'middle'; g.fillText('도' + (Math.floor(p / 12) - 1), 3, y(p) + rowH / 2); g.fillStyle = '#e3e3e3'; g.fillRect(L, y(p) + rowH - .5, W - L - R, .5); }
   }
+  if (PK) {
+    g.fillStyle = 'rgba(120,115,100,.09)'; g.fillRect(x(-C.BAR), T, x(-PK) - x(-C.BAR), H - T - B);
+    g.fillStyle = 'rgba(214,160,60,.22)'; g.fillRect(x(-PK), T, x(0) - x(-PK), H - T - B);
+    g.fillStyle = '#9A6B1F'; g.font = '800 10.5px "Noto Sans KR",sans-serif'; g.textBaseline = 'alphabetic'; g.fillText('못갖춘마디', x(-C.BAR) + 3, T - 8);
+    const zw = x(0) - x(-PK); if (zw > 34) { g.font = '700 9.5px "Noto Sans KR",sans-serif'; g.fillText('여린내기', x(-PK) + 3, H - B - 4); }
+  }
   const BS = C.beatStarts(), grid = []; for (let b = Math.floor(from / C.BAR); b * C.BAR <= from + U16; b++) BS.forEach(x => { const u = b * C.BAR + x; if (u >= from && u <= from + U16) grid.push(u); });
   for (const u of grid) {
     const bar = ((u % C.BAR) + C.BAR) % C.BAR === 0;
     g.fillStyle = bar ? '#9a9a9a' : '#e6e6e6'; g.fillRect(Math.round(x(u)) - (bar ? .5 : 0), T - (bar ? 6 : 0), bar ? 1 : 1, H - T - B + (bar ? 6 : 0));
-    if (bar && u < from + U16) { g.fillStyle = '#111'; g.font = '700 10px Archivo,"Noto Sans KR",sans-serif'; g.textBaseline = 'alphabetic'; g.fillText((u / C.BAR + 1) + '', x(u) + 3, T - 8); }
+    if (bar && u >= 0 && u < from + U16) { g.fillStyle = '#111'; g.font = '700 10px Archivo,"Noto Sans KR",sans-serif'; g.textBaseline = 'alphabetic'; g.fillText((u / C.BAR + 1) + '', x(u) + 3, T - 8); }
   }
   if (o.lyr) {
     S.lyrics.forEach((ln, i) => {
@@ -632,7 +638,7 @@ function drawRoll3(play) {
     const live = U.rec.events.map(e => ({ p: e.p, s: off + e.t / tu, d: e.d / tu }));
     U.rec.on.forEach((v, p) => live.push({ p, s: off + v.t / tu, d: Math.max(.3, (now - U.rec.t0 - v.t) / tu) }));
     layers.push({ kind: 'raw', notes: S.melody }, { kind: 'rec', notes: live });
-    play = off + Math.max(-(U.rec.P || 0), (now - U.rec.t0) / tu); // 못갖춘마디 자리부터 움직인다
+    play = off + Math.max(U.rec.P ? -C.BAR : 0, (now - U.rec.t0) / tu); // 못갖춘마디(1마디 앞 마디) 첫 박부터 움직인다
   } else if (S.mode === 'mouse' || !S.take) layers.push({ kind: 'mel', notes: S.melody });
   else { const tu = 60 / S.take.tempo / 4; layers.push({ kind: 'rec', notes: S.take.events.map(e => ({ p: e.p, s: e.t / tu, d: e.d / tu })) }); }
   const req = U.scrollReq; U.scrollReq = null;
@@ -785,7 +791,7 @@ function humTick() {
     const u = h.from * C.BAR + (now - h.t0) / tu;
     if (midi != null) { const p = Math.round(midi), last = h.live[h.live.length - 1]; if (last && last.p === p && u - (last.s + last.d) < .8) last.d = u - last.s; else h.live.push({ p, s: u, d: .3 }); }
   }
-  drawRollHum(h.from * C.BAR + Math.max(-h.P, (now - h.t0) / tu));
+  drawRollHum(h.from * C.BAR + Math.max(h.P ? -C.BAR : 0, (now - h.t0) / tu));
   if (now >= h.end) { humStop(); return; }
   setTimeout(humTick, 40);
 }
@@ -941,10 +947,10 @@ function noteChips() {
   const box = $('#noteChips');
   const sorted = [...S.melody].sort((a, b) => a.s - b.s);
   if (!sorted.length) { box.innerHTML = '<span class="empty">아직 음표가 없어요. 3단계에서 연주하거나 입력해요.</span>'; return; }
-  let html = '', bar = -1;
+  let html = '', bar = null;
   sorted.forEach(n => {
-    const b = Math.floor(n.s / C.BAR);
-    if (b !== bar) { if (bar >= 0) html += '</span>'; html += `<span class="cbar"><em>${b + 1}</em>`; bar = b; }
+    const b = C.barOf(n.s);
+    if (b !== bar) { if (bar !== null) html += '</span>'; html += b < 0 ? '<span class="cbar pk"><em>못갖춘</em>' : `<span class="cbar"><em>${b + 1}</em>`; bar = b; } // 못갖춘마디(여린내기) 칸도 따로(v39)
     html += `<button type="button" class="nc ${U.sel === n.id ? 'on' : ''}" data-id="${n.id}">${C.solName(n.p, S.key)}<small>${durLabel(n.d)}</small></button>`;
   });
   box.innerHTML = html + '</span>';
@@ -1020,11 +1026,19 @@ function fitLine(li, how) {
 const fitSay = d => [d.split && `긴 음 ${d.split}개를 나눠`, d.pair && `${d.pair}개 음에 두 글자를`, d.ext && `${d.ext}개 음에 앞 글자를 늘여`, d.merge && `음 ${d.merge}개를 합쳐`].filter(Boolean).join(' · ');
 let r5T = null;
 function r5() { r5Score(); r5Lines(); }
-function r5Score() {
-  clearTimeout(r5T); r5T = null;
-  const mv = SC.melodyVoice(S.melody, S.lyrics, null);
-  SC.renderAbc($('#score5'), SC.buildAbc({ tempo: S.tempo, key: S.key, bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [mv] }));
-}
+function r5Score() { clearTimeout(r5T); r5T = null; ed5.render(); }
+// 가사가 붙은 악보 = 타이프 인 스코어(v39): 악보의 음표를 누르고 글자를 치면 그 음에 붙는다 — 띄어쓰기 다음 음표
+const ed5 = createEditor($('#ed5'), {
+  lyricOnly: true,
+  model: () => ({ tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: false, start: -(S.pickup || 0),
+    voices: [{ id: 'M', name: '내 선율', sub: '', clef: 'treble', notes: S.melody, editable: true, inst: 'melody', lyricsTarget: true, song: true, lyrics: C.lyricFlow(S.melody, S.lyrics) }] }),
+  lyric: { get: (v, n) => flowLy(n), set: (v, n, t) => C.setNoteLyric(S.melody, S.lyrics, n.id, String(t || '').replace(/-$/, '')), hyphen: false },
+  state: { get: () => S.lyrics, set: x => { S.lyrics = x; } },
+  beforeCommit: () => pushHist(true),
+  onChange: () => { save(); r5Lines(); },
+  onPlay: (at, btn, sp = 1) => playWith(btn, [{ inst: 'voice', notes: S.melody }], { from: at, tempo: S.tempo * sp }),
+  toast, staffwidth: 760,
+});
 function r5Lines() {
   const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('lyin') ? { li: ae.dataset.li, a: ae.selectionStart, b: ae.selectionEnd } : null;
   const { map, report } = C.lyricFlow(S.melody, S.lyrics);
@@ -1039,15 +1053,15 @@ function r5Lines() {
       else if (m.kind === 'syl') lab = [...m.text].map((ch, k) => `<span class="sy" data-li="${li}" data-j="${m.idx + k}">${esc(ch)}</span>`).join('');
       else if (m.kind === 'skip') lab = '<span class="ext" title="글자 없이 건너뛰는 음">·</span>';
       else lab = '<span class="miss" title="붙을 글자가 없어요">?</span>';
-      const bs = i > 0 && C.barOf(n.s) !== C.barOf(ns[i - 1].s);
-      return `<button type="button" class="cell ${U.lySel === n.id ? 'on' : ''} ${n.lx === 'd' ? 'dbl' : ''} ${m.kind === 'none' ? 'nosy' : ''} ${bs ? 'bs' : ''}" data-id="${n.id}" data-li="${li}" aria-label="${C.solName(n.p, S.key)} ${durLabel(n.d)} ${m.text || ''}"><b>${C.solName(n.p, S.key)}</b><small>${durLabel(n.d)}</small><span class="sl">${lab}</span></button>`;
+      const bs = i > 0 && C.barOf(n.s) !== C.barOf(ns[i - 1].s), pk = n.s < 0;
+      return `<button type="button" class="cell ${U.lySel === n.id ? 'on' : ''} ${n.lx === 'd' ? 'dbl' : ''} ${m.kind === 'none' ? 'nosy' : ''} ${bs ? 'bs' : ''} ${pk ? 'pk' : ''}" data-id="${n.id}" data-li="${li}" aria-label="${pk ? '못갖춘마디 ' : ''}${C.solName(n.p, S.key)} ${durLabel(n.d)} ${m.text || ''}">${pk ? '<i class="pkt">못갖춘</i>' : ''}<b>${C.solName(n.p, S.key)}</b><small>${durLabel(n.d)}</small><span class="sl">${lab}</span></button>`;
     }).join('');
     const extra = rep.extra && rep.extra.length ? `<div class="over">남은 글자 ${rep.extra.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : '';
     const fix = !rep.ok && ns.length && rep.syl ? (diff > 0
       ? `<div class="lyfix" data-li="${li}"><span>글자가 <b>${diff}개</b> 남아요</span><button type="button" data-fit="split" title="긴 음을 같은 음 둘로 나눠 글자 자리를 만들어요">✂ 긴 음 나눠 넣기</button><button type="button" data-fit="pair" title="음 하나에 글자 둘을 붙여요">한 음에 두 글자</button><small>또는 위 칸에서 낱말을 줄여요</small></div>`
       : `<div class="lyfix" data-li="${li}"><span>음표가 <b>${-diff}개</b> 남아요</span><button type="button" data-fit="ext" title="앞 글자를 다음 음까지 늘여 불러요(⌒)">⌒ 앞 글자 늘이기</button><button type="button" data-fit="merge" title="음 둘을 하나로 합쳐요">음 합치기</button><small>또는 위 칸에 낱말을 더해요</small></div>`) : '';
     return `<div class="lyline ${rep.ok ? 'ok' : 'bad'}${rep.rest ? ' rest' : ''}" data-li="${li}">
-      <div class="lh"><b>${li + 1}줄</b><span class="bars">${li * LB() + 1}–${li * LB() + LB()}마디</span>
+      <div class="lh"><b>${li + 1}줄</b><span class="bars">${li === 0 && S.pickup ? '못갖춘마디 + ' : ''}${li * LB() + 1}–${li * LB() + LB()}마디</span>
         <input class="lyin" data-li="${li}" value="${esc(l.text)}" maxlength="40" placeholder="이 줄 노랫말을 써요" aria-label="${li + 1}줄 노랫말" autocomplete="off">
         ${ns.length ? `<button type="button" class="lyplay" data-play="${li}" title="이 줄 듣기">▶</button>` : ''}<em class="lyst">${st}</em></div>
       <div class="cells">${cells || `<span class="empty">${rep.rest ? '노랫말·음표 없음 · 반주 마디' : '이 줄에 음표가 없어요 — 3·4단계에서 음을 넣어요'}</span>`}</div>${extra}${fix}</div>`;
@@ -1090,7 +1104,7 @@ function lyOp(op) {
   if (op === 'close') return lySelect(null);
   if ((op === 'e' || op === 'merge') && i <= 0) return toast(op === 'e' ? '줄의 첫 음은 앞 글자를 늘일 수 없어요' : '줄의 첫 음은 앞 음과 합칠 수 없어요');
   if (op === 'split' && n.d < 2) return toast('16분음표는 더 나눌 수 없어요');
-  pushHist();
+  pushHist(true);
   if (['n', 'd', 'e', 'x'].includes(op)) n.lx = op;
   if (op === 'split') splitNote(n);
   if (op === 'merge') { mergeInto(ns[i - 1], n); U.lySel = ns[i - 1].id; }
@@ -1101,7 +1115,7 @@ $('#lyEdit').addEventListener('click', e => {
   const op = e.target.closest('#lyPop [data-op]'); if (op) return lyOp(op.dataset.op);
   const fit = e.target.closest('[data-fit]');
   if (fit) {
-    const li = +fit.closest('.lyfix').dataset.li; pushHist();
+    const li = +fit.closest('.lyfix').dataset.li; pushHist(true);
     const r = fitLine(li, fit.dataset.fit); if (!r) { U.hist.pop(); return; }
     save(); r5Lines(); r5Soon();
     return toast(`${li + 1}줄: ${fitSay(r.did) || '그대로'}${r.left > 0 ? ` 맞췄지만 글자가 아직 ${r.left}개 남아요 — 낱말을 줄여요` : ' 맞췄어요'} · 되돌리기로 돌아갈 수 있어요`);
@@ -1114,6 +1128,7 @@ document.addEventListener('pointerdown', e => { if (U.step === 5 && U.lySel && !
 // 줄 노랫말 바로 고치기(2단계와 같은 가사)
 $('#lyEdit').addEventListener('input', e => {
   const i = e.target.closest('.lyin'); if (!i) return;
+  if (U.lyEditLi !== i.dataset.li) { U.lyEditLi = i.dataset.li; pushHist(true); } // 한 줄을 고치기 시작할 때 한 번 기록
   S.lyrics[+i.dataset.li].text = i.value.slice(0, 40); save(); r5Lines(); r5Soon();
 });
 $('#lyEdit').addEventListener('keydown', e => { if (e.target.closest('.lyin') && e.key === 'Enter') { e.preventDefault(); const nx = $(`#lyEdit .lyin[data-li="${+e.target.dataset.li + 1}"]`); if (nx) nx.focus(); else e.target.blur(); } });
@@ -1141,12 +1156,12 @@ $('#lyFitAll').onclick = () => {
   const { report } = C.lyricFlow(S.melody, S.lyrics);
   const bad = report.filter(r => !r.ok && !r.rest && r.syl && lineNotes(r.line).length);
   if (!bad.length) return toast('맞출 줄이 없어요 — 노랫말이 빈 줄은 위 칸에 써요');
-  pushHist(); let left = 0;
+  pushHist(true); let left = 0;
   bad.forEach(r => { const x = fitLine(r.line, r.syl > r.slots ? 'split' : 'ext'); if (x) left += Math.max(0, x.left); });
   save(); lySelect(null); r5();
   toast(`${bad.length}줄을 맞췄어요 — 글자가 남으면 긴 음을 나누고, 음표가 남으면 앞 글자를 늘였어요${left ? ` · 글자가 아직 ${left}개 남은 줄은 낱말을 줄여요` : ''} · 줄마다 ▶로 들어 보고, 되돌리기로 돌아갈 수 있어요`);
 };
-$('#lyUndo').onclick = () => { undo(); };
+$('#lyUndo').onclick = () => { U.lyEditLi = null; ed5.lyClose(); undo(); };
 // 끌어 놓기
 let drag = null, dragged = false;
 $('#lyEdit').addEventListener('pointerdown', e => {

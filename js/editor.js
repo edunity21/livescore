@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=38';
-import * as SC from './score.js?v=38';
-import * as SND from './sound.js?v=38';
+import * as C from './core.js?v=39';
+import * as SC from './score.js?v=39';
+import * as SND from './sound.js?v=39';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -32,7 +32,7 @@ let CLIP = null;
 // opts: { model: () => ({tempo,key,bars,perLine,title,sub,showTitle,voices:[{id,name,clef,notes,drum,lyrics,chords,editable}]}),
 //         onChange(), onPlay(fromUnit), toast(msg), staffwidth }
 export function createEditor(host, opts) {
-  host.classList.add('editor');
+  host.classList.add('editor'); if (opts.lyricOnly) host.classList.add('ed-lyonly'); // 가사만(5단계): 음표를 누르면 바로 글자 입력(v39)
   host.innerHTML = `
     <div class="ed-bar" role="toolbar" aria-label="악보 편집 도구">
       <div class="ed-sel"><span class="ed-dot"></span><b class="ed-what">음표를 눌러 고르세요</b><button type="button" class="ed-fold" data-e="fold" aria-expanded="true" title="편집 도구 접기·펴기">도구 접기 ▴</button><small class="ed-hint">피날레 스피디처럼 — ←→ 이동 · ↑↓ 음계 · A~G 음이름 · +/− 반음 · 3~7 길이(다음으로) · . 점 · = 붙임줄 · Del 쉼표 · <button type="button" class="ed-keys" data-e="keys" title="키보드로 음표 고치기 — 단축키 전체 보기">⌨ 단축키</button></small></div>
@@ -196,7 +196,7 @@ export function createEditor(host, opts) {
       what.textContent = `${vs.length > 2 ? `${vs[0]} 외 ${vs.length - 1}개 보표` : vs.join('·')} · ${barName(r.b0)}${n > 1 ? `~${barName(r.b1)}` : ''} 고름(${n}마디) — Ctrl+C 복사 · Ctrl+X 잘라내기 · Ctrl+V 붙이기 · Del 비우기 · ↑↓ 음계 · Shift+↑↓ 옥타브 · Esc`;
       host.querySelectorAll('[data-len]').forEach(b => b.classList.remove('on')); return;
     }
-    if (!s) { what.textContent = '음표를 눌러 고르세요'; return; }
+    if (!s) { what.textContent = opts.lyricOnly ? '악보의 음표를 누르고 글자를 쳐요 — 띄어쓰기·Enter 다음 음표 · _ 앞 글자 늘이기 · Esc 끝' : '음표를 눌러 고르세요'; return; }
     const v = voiceOf(s.vi), b0 = C.barOf(s.ref ? s.ref.s : s.s) + 1, intro = E.model.intro || 0;
     const bar = b0 >= 1 ? b0 : intro ? `전주 ${b0 + intro}` : '못갖춘';
     if (!s.ref) { what.textContent = `${v.name} · ${bar}마디 · 쉼표 — A~G · ↑↓ · 건반으로 음을 넣어요`; return; }
@@ -217,6 +217,7 @@ export function createEditor(host, opts) {
     }
     E.range = null;
     if (LY.on && m.vi === lyVoice() && m.q.p != null) { lySave(); E.sel = { vi: m.vi, ref: m.q.ref }; paintSel(); lyOpen(); return; } // 가사 입력 중: 누른 음표로
+    if (opts.lyricOnly) { if (m.vi === lyVoice() && m.q.p != null && m.q.ref) { E.sel = { vi: m.vi, ref: m.q.ref }; preview(); lyStart(); } return; } // 가사만: 누른 음표에서 바로 글자 입력
     if (LY.on) lyClose();
     if (!v.editable) { E.sel = null; paintSel(); opts.toast && opts.toast(v.lockMsg || '이 파트는 여기서 고칠 수 없어요'); return; }
     E.sel = m.q.p == null ? { vi: m.vi, s: m.q.s, d: m.q.d } : { vi: m.vi, ref: m.q.ref };
@@ -228,7 +229,7 @@ export function createEditor(host, opts) {
   }
   const snap = () => JSON.stringify({ v: E.model.voices.map(v => v.editable ? v.notes : null), x: opts.state ? opts.state.get() : null });
   function commit(fn) {
-    const before = snap();
+    const before = snap(); opts.beforeCommit && opts.beforeCommit();
     if (fn() === false) return false;
     E.hist.push(before); if (E.hist.length > 80) E.hist.shift(); E.fut = [];
     opts.onChange && opts.onChange();
@@ -509,7 +510,7 @@ export function createEditor(host, opts) {
     const fb = host.querySelector('.ed-fold'); fb.setAttribute('aria-expanded', String(!on)); fb.textContent = on ? '편집 도구 ▾' : '도구 접기 ▴';
     if (remember) try { localStorage.setItem('livescore-tools', on ? 'fold' : 'open'); } catch (x) { }
   }
-  try { foldTools(innerWidth <= 720 && localStorage.getItem('livescore-tools') !== 'open'); } catch (x) { foldTools(innerWidth <= 720); }
+  try { foldTools(!opts.lyricOnly && innerWidth <= 720 && localStorage.getItem('livescore-tools') !== 'open'); } catch (x) { foldTools(!opts.lyricOnly && innerWidth <= 720); }
   host.querySelector('.ed-keyhelp').addEventListener('click', e => { if (e.target.closest('[data-e=keys]')) keyHelp(false); });
   host.querySelector('.ed-bar').addEventListener('click', e => {
     active = api;
@@ -776,7 +777,7 @@ export function createEditor(host, opts) {
     if (k === ' ' || k === 'Enter' || (k === 'Tab' && !e.shiftKey)) { e.preventDefault(); lySave(); lyMove(1); return; }
     if (k === 'Tab' && e.shiftKey) { e.preventDefault(); lySave(); lyMove(-1); return; }
     if (k === '-') { e.preventDefault(); if (val.trim()) { lySave(val.trim() + (opts.lyric.hyphen ? '-' : '')); lyMove(1); } return; }
-    if (k === '_') { e.preventDefault(); if (val.trim()) lySave(); else lySave('_'); lyMove(1); return; }
+    if (k === '_') { e.preventDefault(); const all = LY.inp.selectionStart === 0 && LY.inp.selectionEnd === val.length; if (val.trim() && !all) lySave(); else lySave('_'); lyMove(1); return; } // 글자가 통째로 골라져 있으면(처음 연 칸) 그 음을 앞 글자 늘임으로
     if (k === 'Escape') { e.preventDefault(); lyClose(); paintSel(); return; }
     if (k === 'Backspace' && !val) { e.preventDefault(); const v = voiceOf(E.sel.vi); if (opts.lyric.get(v, E.sel.ref)) lySave(''); else lyMove(-1); return; }
     if (k === 'ArrowLeft' && LY.inp.selectionStart === 0 && LY.inp.selectionEnd === 0) { e.preventDefault(); lySave(); lyMove(-1); return; }
@@ -1075,6 +1076,6 @@ export function createEditor(host, opts) {
     return true;
   }
 
-  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), pageSvg, preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
+  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), pageSvg, preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, lyricAt: n => { const vi = lyVoice(); if (vi < 0 || !n) return; E.sel = { vi, ref: n }; lyStart(); }, lyClose: () => { if (LY.on) { lyClose(); paintSel(); } }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
   return api;
 }
