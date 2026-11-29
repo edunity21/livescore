@@ -1,1 +1,8 @@
-{ "items": [] }
+{ "items": [
+  { "title": "우리들의 아침 · 수노 시연곡",
+    "link": "https://suno.com/song/5a69374f-a71e-4fcc-98b7-e44ff7cc5a28",
+    "midi": "samples/morning_midi.zip",
+    "mp3": "samples/morning.mp3",
+    "vox": "samples/morning_vocals.mid",
+    "note": "발표자 Premier 계정 수노 Studio에서 내보낸 파일 · 112BPM · 36초" }
+] }
