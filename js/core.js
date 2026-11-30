@@ -188,32 +188,44 @@ export function syllables(text) {
 export function quantize(events, tempo, grid, totalUnits) {
   const beat = 60 / tempo;
   const toU = sec => (sec / beat) * 4;
-  let notes = events.map(e => {
-    let s = Math.round(toU(e.t) / grid) * grid;
-    let end = s + Math.round(toU(e.d) / grid + .2) * grid; // 길이로 반올림하고 살짝 길게 — 일찍 누르거나 조금 일찍 떼어도 제 길이로(v41)
-    if (end <= s) end = s + grid;
-    return { p: e.p, v: e.v, s, d: end - s, raw: e };
-  }).filter(n => n.s >= -METER.pickup && n.s < totalUnits);
-  // 같은 자리에 겹친 음은 가장 세게·길게 누른 음 하나만
-  notes.sort((a, b) => a.s - b.s || b.d - a.d || b.v - a.v);
+  // 늘 조금 이르게·늦게 치는 버릇(소리가 늦게 나는 노트북 스피커 포함)은 박 자리를 고르기 전에 한꺼번에 덜어 낸다(v42)
+  //  격자 위 자리를 원(0~2π)으로 보고 평균 — 음이 6개 넘고 버릇이 뚜렷할 때(모임 정도 .55 넘게)만
+  let cx = 0, cy = 0;
+  events.forEach(e => { const a = (toU(e.t) / grid) * 2 * Math.PI; cx += Math.cos(a); cy += Math.sin(a); });
+  const R = events.length ? Math.hypot(cx, cy) / events.length : 0;
+  const sh = events.length >= 6 && R > .55 ? Math.max(-.45 * grid, Math.min(.45 * grid, (Math.atan2(cy, cx) / (2 * Math.PI)) * grid)) : 0;
+  const notes = events.map(e => ({ p: e.p, v: e.v, s: Math.round((toU(e.t) - sh) / grid) * grid, rd: toU(e.d), raw: e }))
+    .filter(n => n.s >= -METER.pickup && n.s < totalUnits);
+  // 같은 자리에 겹친 음은 가장 길게·세게 누른 음 하나만
+  notes.sort((a, b) => a.s - b.s || b.rd - a.rd || b.v - a.v);
   const out = [];
   for (const n of notes) {
     if (out.length && out[out.length - 1].s === n.s) continue;
     out.push(n);
   }
-  // 건반을 조금 일찍 뗀 음은 다음 음까지 잇는다(레가토 채우기, v41) — 2분음표를 85%만 눌러도 '점4분음표 + 8분쉼표'가 되지 않게.
-  //  짧게 끊어 친 음(스타카토)과 8분쉼표 넘게 쉰 자리는 그대로 둔다
-  const gA = .75 * grid, gB = Math.min(1.25 * grid, 4);
-  for (let i = 0; i < out.length; i++) {
-    const nx = out[i + 1];
-    if (nx && out[i].s + out[i].d > nx.s) out[i].d = nx.s - out[i].s;
-    if (nx && out[i].s + out[i].d < nx.s && out[i].raw && nx.raw) {
-      const rd = toU(out[i].raw.d), gap = toU(nx.raw.t) - toU(out[i].raw.t + out[i].raw.d);
-      if (gap < gA || (gap < gB && gap < rd * .45)) out[i].d = nx.s - out[i].s;
-    }
-    if (out[i].s + out[i].d > totalUnits) out[i].d = totalUnits - out[i].s;
+  // 이 연주의 버릇(v42): 누른 길이 ÷ 다음 음까지 — 늘 일찍 떼는 사람(70%)도, 끊어 치는 사람도 그 버릇만큼 되돌려 제 길이로 적는다.
+  //  이어지는 음(2박 안)들의 비율 가운데 60% 자리 값 · 재기 어려우면(이어진 음 3개 미만) 85%로 본다
+  const rs = [];
+  for (let i = 0; i + 1 < out.length; i++) {
+    const Q = out[i + 1].s - out[i].s;
+    if (Q >= grid && Q <= 8) { const r = out[i].rd / Q; if (r > .25 && r <= 1.25) rs.push(r); }
   }
-  return out.filter(n => n.d > 0).map(n => ({ id: uid(), p: n.p, s: n.s, d: n.d, lx: 'n' }));
+  rs.sort((a, b) => a - b);
+  const art = rs.length >= 3 ? Math.max(.4, Math.min(1, rs[Math.floor(rs.length * .6)])) : .85;
+  for (let i = 0; i < out.length; i++) {
+    const n = out[i], nx = out[i + 1];
+    let d = Math.max(grid, Math.round(n.rd / art / grid) * grid);
+    if (nx) {
+      // 다음 음을 넘으면 다음 음까지 · 떼고 바로(¾격자 안) 다음 음을 쳤으면 이어 적는다(레가토) · 버릇보다 짧게 끊은 음과 쉰 자리는 그대로
+      const Q = nx.s - n.s, gap = toU(nx.raw.t) - toU(n.raw.t + n.raw.d);
+      if (d >= Q || gap < .75 * grid) d = Q;
+    }
+    if (n.s + d > totalUnits) d = totalUnits - n.s;
+    n.d = d;
+  }
+  const res = out.filter(n => n.d > 0).map(n => ({ id: uid(), p: n.p, s: n.s, d: n.d, lx: 'n' }));
+  res.habit = { ms: Math.round(sh / 4 * beat * 1000), art: rs.length >= 3 ? Math.round(art * 100) : null }; // 덜어 낸 버릇(4단계 안내용)
+  return res;
 }
 
 // 박에 맞추며 각 음이 얼마나 옮겨졌는지(시각화용)
