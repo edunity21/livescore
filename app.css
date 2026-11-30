@@ -200,6 +200,7 @@ main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:30px var(-
 .now{font-family:var(--mono);font-size:13.5px;font-weight:600;margin:12px 0 10px;color:var(--ink-2)}
 .kb{display:flex;position:relative;height:150px;user-select:none;-webkit-user-select:none;touch-action:none;overflow-x:auto;background:linear-gradient(#1b1d20,#2a2d31);border-radius:12px;padding:10px 10px 12px}
 .k{position:relative;flex:none}
+.kbnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}.kbnav[hidden]{display:none}.kbnav button{padding:7px 12px;min-height:36px;border-radius:9px;background:#EFECE6;font-weight:650;font-size:14px;color:var(--ink-2)}.kbnav button:disabled{opacity:.4}.kbnav-r{font:600 13px var(--mono);color:var(--mute)}
 .k.w{width:calc(100% / 22);min-width:34px;height:100%;background:linear-gradient(#fdfdfc,#f1efea);border:1px solid #c9c5bc;border-radius:0 0 7px 7px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:7px;z-index:1;box-shadow:inset 0 -3px 0 rgba(0,0,0,.06)}
 .k.w span{font-size:10.5px;color:var(--mute);font-weight:600}
 .k.b{width:calc(100% / 22 * .62);min-width:22px;height:60%;background:linear-gradient(#3a3d42,#121315);margin:0 calc(100% / 22 * -.31);z-index:2;border-radius:0 0 5px 5px;box-shadow:0 3px 4px rgba(0,0,0,.35),inset 0 -2px 0 rgba(255,255,255,.08)}
@@ -217,6 +218,9 @@ main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:30px var(-
 .seg2 button:hover{color:var(--ink)}
 .seg2 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.03)}
 .seg2.multi{background:none;padding:0;gap:6px}
+.vview{margin:14px 0 4px}
+/* 터치(v42): 단추·선택 칸을 빨리 여러 번 눌러도 화면이 확대되지 않고 바로 반응 */
+button,select,label,input,summary,[data-ci]{touch-action:manipulation}
 .seg2.multi button{border:1px solid var(--line);background:#fff;border-radius:999px}
 .seg2.multi button.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:none}
 .seg2.sm button{padding:4px 12px;min-height:30px;font-size:13px}
