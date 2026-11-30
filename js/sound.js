@@ -1,13 +1,16 @@
 // LIVE SCORE · 소리 — 내장 신시사이저, 메트로놈, 재생, WAV 만들기 (인터넷 음원 없이)
-import { BAR } from './core.js?v=41';
+import { BAR } from './core.js?v=42';
 
 let ctx = null, master = null;
 export function audio() {
   if (!ctx) {
+    // 아이폰·아이패드: 무음(벨소리 끔) 스위치가 켜져 있어도 소리가 나게 — 재생 세션으로(v42)
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = makeBus(ctx);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  // 멈춤(suspended)·끊김(interrupted: 전화·다른 앱 소리 뒤 iOS)이면 다시 깨운다(v42)
+  if (ctx.state !== 'running' && ctx.state !== 'closed') { try { const p = ctx.resume(); p && p.catch && p.catch(() => { }); } catch (e) { } }
   return ctx;
 }
 function makeBus(c) {
