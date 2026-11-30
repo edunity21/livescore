@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=40';
-import * as SND from './sound.js?v=40';
-import * as MIDI from './midi.js?v=40';
-import * as SC from './score.js?v=40';
-import * as HUM from './hum.js?v=40';
+import * as C from './core.js?v=41';
+import * as SND from './sound.js?v=41';
+import * as MIDI from './midi.js?v=41';
+import * as SC from './score.js?v=41';
+import * as HUM from './hum.js?v=41';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=40';
-import * as PLUS from './plus.js?v=40';
-import * as ORCH from './orch.js?v=40';
-import * as CAM from './cam.js?v=40';
-import * as A2S from './a2s.js?v=40';
-import * as A2Q from './a2q.js?v=40';
-import * as MXL from './mxl.js?v=40';
+import { createEditor, activeEditor } from './editor.js?v=41';
+import * as PLUS from './plus.js?v=41';
+import * as ORCH from './orch.js?v=41';
+import * as CAM from './cam.js?v=41';
+import * as A2S from './a2s.js?v=41';
+import * as A2Q from './a2q.js?v=41';
+import * as MXL from './mxl.js?v=41';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -698,7 +698,8 @@ function applyTake(fresh, tempo, off, endU) {
   let kept = [];
   if (S.take) {
     const tuOld = 60 / S.take.tempo / 4;
-    kept = S.take.events.map(e => ({ ...e, t: +(e.t / tuOld * tu).toFixed(4), d: +(e.d / tuOld * tu).toFixed(4) })).filter(e => { const u = e.t / tu; return u < lo || u >= endU; });
+    const g = S.grid || 2; // 박에 맞춘 자리로 견준다 — 마디선보다 살짝 일찍 친 음이 녹음 구간 안으로 잘못 들어가 지워지지 않게(v41)
+    kept = S.take.events.map(e => ({ ...e, t: +(e.t / tuOld * tu).toFixed(4), d: +(e.d / tuOld * tu).toFixed(4) })).filter(e => { const u = Math.round(e.t / tu / g) * g; return u < lo || u >= endU; });
   }
   S.take = { tempo, events: [...kept, ...fresh].sort((a, b) => a.t - b.t) };
   pushHist();
@@ -2409,7 +2410,13 @@ async function viewer(hash) {
   $('#vSing').onclick = e => { S.tempo = o.b; playWith(e.currentTarget, [tracks[0]]); };
   $('#vTake').onclick = () => ask('받은 악보를 이 기기의 작업 곡으로 가져올까요? 이 기기에 있던 곡은 작업 기록에 남겨 둡니다.', () => {
     autoSnap('받은 악보 가져오기 전'); S = blank(); Object.assign(S, { title: o.t, group: o.g, key: o.k, tempo: o.b, pickup: o.u || 0, lyrics, melody, made: true, keys: (o.ks || []).map(([bar, key, mi]) => ({ bar, key, ...(mi ? { minor: true } : {}) })), minor: !!o.mi, meters: (o.ms || []).map(([bar, meter, one]) => ({ bar, meter, ...(one ? { one } : {}) })), ...(o.mt ? { meter: o.mt } : {}), ...(o.lb ? { lineBars: o.lb } : {}) });
-    if (o.a) S.arr.settings = { ...S.arr.settings, ...o.a.s };
+    if (o.a) {
+      S.arr.settings = { ...S.arr.settings, ...o.a.s };
+      // 받은 편곡(고친 코드까지)을 그대로 이 기기의 편곡으로 — 다시 만들지 않아도 7·8단계를 이어 간다(v41)
+      const id = 'ABC'[o.a.v] || 'A', st = { ...S.arr.settings };
+      S.arr.versions = [{ id, source: 'auto', name: `${C.GENRES[st.genre] || ''} · ${C.MOODS[st.mood] || ''} · ${VARN[o.a.v] || ''}`, settings: st, variant: o.a.v, chords: ly.chords, parts: ly.parts, vocal: C.styleVocal(melody, st, o.a.v, o.k), bars: ly.bars, intro: ly.intro, sections: ly.sections, ...(o.a.c ? { userChords: true } : {}) }];
+      S.arr.chosen = id; S.base = clone(melody);
+    }
     if (sunoLinkOk(o.sl)) S.sunoLink = { url: o.sl };
     save(); history.replaceState(null, '', location.pathname); location.reload();
   }, '가져오기');
