@@ -1,8 +1,8 @@
 // LIVE SCORE · 교사용 모아보기 — 모둠 프로젝트 파일(.json) 여러 개를 이 브라우저 안에서만 읽어 한눈에
-import * as C from './core.js?v=40';
-import * as SC from './score.js?v=40';
-import * as SND from './sound.js?v=40';
-import { RUBRIC, LEVELS } from './plus.js?v=40';
+import * as C from './core.js?v=41';
+import * as SC from './score.js?v=41';
+import * as SND from './sound.js?v=41';
+import { RUBRIC, LEVELS } from './plus.js?v=41';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -58,10 +58,11 @@ function add(files) {
     let ok = 0, bad = 0;
     rs.forEach(r => {
       if (!r) { bad++; return; }
-      const S = Object.assign({ title: '', group: '', roles: {}, lyrics: [], melody: [], arr: { versions: [] }, decisions: {}, log: [] }, r.S);
+      const S = tidy(r.S); let A;
+      try { A = analyze(S); } catch (e) { bad++; return; } // 손댄·깨진 파일은 건너뛰고 나머지는 그대로 읽는다(v41)
       const key = (S.group || '') + '|' + (S.title || r.file);
       list = list.filter(x => x.key !== key);
-      list.push({ key, file: r.file, S, A: analyze(S), at: Date.now() });
+      list.push({ key, file: r.file, S, A, at: Date.now() });
       ok++;
     });
     list.sort((a, b) => (a.S.group || '').localeCompare(b.S.group || '', 'ko', { numeric: true }));
@@ -69,9 +70,24 @@ function add(files) {
     toast(`${ok}개 모둠 파일을 읽었어요${bad ? ` · ${bad}개는 LIVE SCORE 파일이 아니에요` : ''}`);
   });
 }
+// 파일 모양 다듬기 — 숫자 자리에 글자, 목록 자리에 글자가 들어 있어도 모아보기가 멈추지 않게(v41)
+function tidy(j) {
+  const arr = v => (Array.isArray(v) ? v : []), obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
+  const S = { ...obj(j) };
+  S.title = str(S.title).slice(0, 60); S.group = str(S.group).slice(0, 60);
+  S.melody = arr(S.melody).filter(n => n && [n.p, n.s, n.d].every(Number.isFinite) && n.d > 0);
+  S.lyrics = arr(S.lyrics).filter(l => l && typeof l === 'object').map(l => ({ ...l, text: str(l.text) }));
+  S.roles = obj(S.roles); S.decisions = obj(S.decisions); S.log = arr(S.log).filter(l => l && typeof l === 'object' && Number.isFinite(l.bar));
+  S.arr = obj(S.arr); S.arr.versions = arr(S.arr.versions).filter(v => v && typeof v === 'object'); S.reflect = obj(S.reflect);
+  if (!C.KEYS[S.key]) S.key = 'C';
+  if (!Number.isFinite(S.tempo)) S.tempo = 92;
+  if (typeof S.meter !== 'string') S.meter = '4/4';
+  if (!Number.isFinite(S.step)) S.step = 1;
+  return S;
+}
 function keep() { try { sessionStorage.setItem(KEEP, JSON.stringify(list.map(x => ({ file: x.file, S: x.S })))); } catch (e) { } }
 function restore() {
-  try { const j = JSON.parse(sessionStorage.getItem(KEEP) || '[]'); list = j.map(r => ({ key: (r.S.group || '') + '|' + (r.S.title || r.file), file: r.file, S: r.S, A: analyze(r.S) })); } catch (e) { list = []; }
+  try { const j = JSON.parse(sessionStorage.getItem(KEEP) || '[]'); list = j.flatMap(r => { try { const S = tidy(r.S); return [{ key: (S.group || '') + '|' + (S.title || r.file), file: r.file, S, A: analyze(S) }]; } catch (e) { return []; } }); } catch (e) { list = []; }
 }
 
 function render() {
