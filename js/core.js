@@ -190,7 +190,7 @@ export function quantize(events, tempo, grid, totalUnits) {
   const toU = sec => (sec / beat) * 4;
   let notes = events.map(e => {
     let s = Math.round(toU(e.t) / grid) * grid;
-    let end = Math.round(toU(e.t + e.d) / grid) * grid;
+    let end = s + Math.round(toU(e.d) / grid + .2) * grid; // 길이로 반올림하고 살짝 길게 — 일찍 누르거나 조금 일찍 떼어도 제 길이로(v41)
     if (end <= s) end = s + grid;
     return { p: e.p, v: e.v, s, d: end - s, raw: e };
   }).filter(n => n.s >= -METER.pickup && n.s < totalUnits);
@@ -201,9 +201,16 @@ export function quantize(events, tempo, grid, totalUnits) {
     if (out.length && out[out.length - 1].s === n.s) continue;
     out.push(n);
   }
+  // 건반을 조금 일찍 뗀 음은 다음 음까지 잇는다(레가토 채우기, v41) — 2분음표를 85%만 눌러도 '점4분음표 + 8분쉼표'가 되지 않게.
+  //  짧게 끊어 친 음(스타카토)과 8분쉼표 넘게 쉰 자리는 그대로 둔다
+  const gA = .75 * grid, gB = Math.min(1.25 * grid, 4);
   for (let i = 0; i < out.length; i++) {
     const nx = out[i + 1];
     if (nx && out[i].s + out[i].d > nx.s) out[i].d = nx.s - out[i].s;
+    if (nx && out[i].s + out[i].d < nx.s && out[i].raw && nx.raw) {
+      const rd = toU(out[i].raw.d), gap = toU(nx.raw.t) - toU(out[i].raw.t + out[i].raw.d);
+      if (gap < gA || (gap < gB && gap < rd * .45)) out[i].d = nx.s - out[i].s;
+    }
     if (out[i].s + out[i].d > totalUnits) out[i].d = totalUnits - out[i].s;
   }
   return out.filter(n => n.d > 0).map(n => ({ id: uid(), p: n.p, s: n.s, d: n.d, lx: 'n' }));
