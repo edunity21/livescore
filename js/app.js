@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=41';
-import * as SND from './sound.js?v=41';
-import * as MIDI from './midi.js?v=41';
-import * as SC from './score.js?v=41';
-import * as HUM from './hum.js?v=41';
+import * as C from './core.js?v=42';
+import * as SND from './sound.js?v=42';
+import * as MIDI from './midi.js?v=42';
+import * as SC from './score.js?v=42';
+import * as HUM from './hum.js?v=42';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=41';
-import * as PLUS from './plus.js?v=41';
-import * as ORCH from './orch.js?v=41';
-import * as CAM from './cam.js?v=41';
-import * as A2S from './a2s.js?v=41';
-import * as A2Q from './a2q.js?v=41';
-import * as MXL from './mxl.js?v=41';
+import { createEditor, activeEditor } from './editor.js?v=42';
+import * as PLUS from './plus.js?v=42';
+import * as ORCH from './orch.js?v=42';
+import * as CAM from './cam.js?v=42';
+import * as A2S from './a2s.js?v=42';
+import * as A2Q from './a2q.js?v=42';
+import * as MXL from './mxl.js?v=42';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -420,6 +420,30 @@ function buildKb() {
   });
   const up = () => { if (down != null && !(S.mode === 'mouse' && U.step === 3)) MIDI.injectMidi({ on: false, p: down, v: 0 }); down = null; };
   kb.addEventListener('pointerup', up); kb.addEventListener('pointercancel', up);
+  // 좁은 화면(휴대폰·세로 태블릿): 건반을 손가락으로 밀 수 없으니 옥타브 단추로 옮긴다(v42)
+  const nav = document.createElement('div'); nav.className = 'kbnav'; nav.hidden = true;
+  nav.innerHTML = '<button type="button" data-kbs="-1">◀ 낮은 음</button><span class="kbnav-r"></span><button type="button" data-kbs="1">높은 음 ▶</button>';
+  kb.before(nav);
+  nav.addEventListener('click', e => { // 한 옥타브(흰 건반 7개)씩 — 맨 왼쪽에 보이는 건반에서 도·레·미… 자리를 맞춰 옮긴다
+    const b = e.target.closest('[data-kbs]'); if (!b) return;
+    const ws = [...kb.querySelectorAll('.k.w')], i0 = Math.max(0, ws.indexOf(kbVis(kb)[0]));
+    const to = ws[Math.max(0, Math.min(ws.length - 1, i0 + 7 * +b.dataset.kbs))];
+    if (to) kb.scrollLeft = Math.max(0, to.offsetLeft - kbPad(kb));
+    setTimeout(kbFit, 120);
+  });
+  kb.addEventListener('scroll', () => { clearTimeout(kb._st); kb._st = setTimeout(kbFit, 120); });
+}
+// 지금 다 보이는 흰 건반들(건반 틀 안쪽 여백은 빼고)
+const kbPad = kb => parseFloat(getComputedStyle(kb).paddingLeft) || 0;
+function kbVis(kb) { const L = kb.getBoundingClientRect(), pad = kbPad(kb) - 2; return [...kb.querySelectorAll('.k.w')].filter(k => { const r = k.getBoundingClientRect(); return r.left >= L.left + pad - 1 && r.right <= L.right - pad + 1; }); }
+// 건반이 화면보다 넓으면: 처음엔 가온 도(C4)부터 보이게 · 지금 보이는 음 범위를 단추 사이에 적는다(v42)
+function kbFit() {
+  const kb = $('#kb3'), nav = kb && kb.previousElementSibling; if (!kb || !kb.offsetParent || !nav || !nav.classList.contains('kbnav')) return;
+  const over = kb.scrollWidth > kb.clientWidth + 4; nav.hidden = !over; if (!over) return;
+  if (!kb.dataset.fit) { kb.dataset.fit = 1; const c4 = kb.querySelector('.k[data-p="60"]'); if (c4) kb.scrollLeft = Math.max(0, c4.offsetLeft - kbPad(kb)); }
+  const vis = kbVis(kb);
+  if (vis.length) nav.querySelector('.kbnav-r').textContent = `${C.sciName(+vis[0].dataset.p)} ~ ${C.sciName(+vis[vis.length - 1].dataset.p)}`;
+  nav.querySelector('[data-kbs="-1"]').disabled = kb.scrollLeft <= 2; nav.querySelector('[data-kbs="1"]').disabled = kb.scrollLeft + kb.clientWidth >= kb.scrollWidth - 2;
 }
 function kbLight(p, on) { const k = $(`#kb3 .k[data-p="${p}"]`); if (k) k.classList.toggle('on', on); }
 MIDI.onMidi(m => {
@@ -627,6 +651,7 @@ function r3() {
   if (mouse && U.mpos == null) U.mpos = S.melody.length ? Math.max(...S.melody.map(n => n.s + n.d)) : -(S.pickup || 0);
   fillPick(); $('#pickSel').value = S.pickup || 0;
   mposLabel();
+  requestAnimationFrame(kbFit);
   drawRoll3(SND.position());
   if (humOut) humShow(); else drawRollHum();
 }
@@ -921,13 +946,23 @@ $('#doQuant').onclick = () => {
   if (!S.take) return toast(S.mode === 'mouse' ? '마우스로 입력한 음은 이미 박에 맞춰져 있어요' : '3단계에서 먼저 녹음해 주세요');
   pushHist();
   S.melody = C.quantize(S.take.events, S.take.tempo, S.grid, units());
+  const hb = habitText(S.melody.habit);
   U.sel = null; save(); r4();
-  toast(`${{ 4: '4분음표', 2: '8분음표', 1: '16분음표' }[S.grid]} 단위로 박을 맞췄어요`);
+  toast(`${{ 4: '4분음표', 2: '8분음표', 1: '16분음표' }[S.grid]} 단위로 박을 맞췄어요${hb ? ' · ' + hb : ''}`);
 };
+// 박 맞춤이 덜어 낸 연주 버릇을 말로(v42): 늘 늦게·이르게 친 시간, 음을 누르고 있던 비율
+function habitText(h) {
+  if (!h) return '';
+  const a = [];
+  if (Math.abs(h.ms) >= 25) a.push(`늘 ${(Math.abs(h.ms) / 1000).toFixed(2)}초쯤 ${h.ms > 0 ? '늦게' : '이르게'} 침`);
+  if (h.art != null && h.art < 92) a.push(`음을 ${h.art}%쯤 누르고 뗌`);
+  return a.join(' · ');
+}
 $('#playQuant').onclick = e => playWith(e.currentTarget, [{ inst: 'voice', notes: S.melody }]);
 function r4() {
   $$('#gridSel button').forEach(b => b.classList.toggle('on', +b.dataset.g === S.grid));
-  $('#quantMsg').textContent = !S.take ? (S.mode === 'mouse' ? '마우스로 입력한 음은 이미 박에 맞춰져 있어요. 아래에서 음표를 고칠 수 있어요.' : '3단계에서 녹음하면 원래 연주와 맞춘 결과가 여기에 겹쳐 보여요.') : '점선 회색은 원래 연주, 파랑은 박에 맞춘 위치예요. 단위를 바꿔 가며 우리 노랫말에 맞는 리듬을 골라요.';
+  const hb = S.take && S.take.events.length ? habitText(C.quantize(S.take.events, S.take.tempo, S.grid || 2, units()).habit) : '';
+  $('#quantMsg').textContent = !S.take ? (S.mode === 'mouse' ? '마우스로 입력한 음은 이미 박에 맞춰져 있어요. 아래에서 음표를 고칠 수 있어요.' : '3단계에서 녹음하면 원래 연주와 맞춘 결과가 여기에 겹쳐 보여요.') : '점선 회색은 원래 연주, 파랑은 박에 맞춘 위치예요. 단위를 바꿔 가며 우리 노랫말에 맞는 리듬을 골라요.' + (hb ? ` 연주 버릇 — ${hb}(박 맞출 때 덜어 내요).` : '');
   drawRoll4(SND.position());
   const bars = totalBars();
   SC.renderAbc($('#score4'), SC.buildAbc({ tempo: S.tempo, key: S.key, bars, perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [{ id: 'V1', name: '노래', clef: 'treble', notes: S.melody }] }));
@@ -1348,6 +1383,7 @@ function chordUI() {
   const st = S.arr.settings;
   $('#hRange').innerHTML = Object.entries(C.CHORD_RANGE).map(([k, t]) => `<option value="${k}" ${k === (st.range || 'all') ? 'selected' : ''}>${t}</option>`).join('');
   $('#hPer').innerHTML = [['auto', '편곡마다 다르게'], ...Object.entries(C.CHORD_PER)].map(([k, t]) => `<option value="${k}" ${String(k) === String(st.perBar || 'auto') ? 'selected' : ''}>${t}</option>`).join('');
+  box.dataset.v = v ? v.id : ''; // 이 칸이 보여 주는 편곡 — 고를 때 이 편곡만 고친다(v42)
   if (!v || !v.chords || !v.chords.length) { box.innerHTML = '<p class="empty">편곡을 만들면 마디마다 코드가 여기에 나와요.</p>'; return; }
   const key = v.key || S.key, voc = v.source === 'suno' ? (v.vocal || []) : S.melody;
   const fit = C.chordFit(voc, v.chords, key);
@@ -1373,18 +1409,22 @@ function afterChords(v, i) {
   save(); versionsUI(); if (U.edVer === v.id) ed6.render();
   if (i != null && v.chords[i]) playChord(v.chords[i], v.key || S.key);
 }
+// 코드 칸이 보여 주는 편곡(v42): ‘악보 편집’으로 다른 편곡을 열어도 칸에 보이는 편곡의 그 마디만 고친다
+const chordBoxVer = () => S.arr.versions.find(x => x.id === $('#chordBox').dataset.v) || chordVer();
 $('#chordBox').addEventListener('change', e => {
   const sel = e.target.closest('select[data-ci]'); if (!sel) return;
-  const v = chordVer(); if (!v) return;
+  const v = chordBoxVer(); if (!v) return;
   const i = +sel.dataset.ci, c = v.chords[i];
+  if (!c) { chordUI(); return; }
   v.chords[i] = C.chordFromDeg(sel.value, c.s, c.d, v.key || S.key, c.k, !!c.mi) || c;
   afterChords(v, i);
 });
 $('#chordBox').addEventListener('click', e => {
   const b = e.target.closest('[data-split],[data-merge]'); if (!b) return;
   e.preventDefault();
-  const v = chordVer(); if (!v) return;
+  const v = chordBoxVer(); if (!v) return;
   const key = v.key || S.key;
+  if (!v.chords[+(b.dataset.split ?? b.dataset.merge)] || (b.dataset.merge != null && !v.chords[+b.dataset.merge + 1])) { chordUI(); return; }
   if (b.dataset.split != null) { // 한 코드를 반으로: 같은 코드 둘(뒤쪽을 바꿔 쓰면 한 마디에 코드 둘)
     const i = +b.dataset.split, c = v.chords[i], h = c.d / 2;
     v.chords.splice(i, 1, C.makeChord(c.r, c.q, c.s, h, key, c), C.makeChord(c.r, c.q, c.s + h, h, key, c));
@@ -1812,6 +1852,7 @@ function noteLyrics(ns) {
 }
 function showEditor6() {
   const v = S.arr.versions.find(x => x.id === U.edVer);
+  if (($('#chordBox').dataset.v || '') !== ((chordVer() || {}).id || '')) chordUI(); // 코드 칸도 지금 여는 편곡으로(v42)
   $('#edCard').hidden = !v; if (!v) return;
   $('#edName').textContent = `${v.id} · ${v.name}`;
   $('#etShift').hidden = v.source !== 'suno';
@@ -2399,12 +2440,20 @@ async function viewer(hash) {
     <div class="card"><div class="row"><button class="btn" type="button" id="vPlay">▶ 반주와 함께 듣기</button><button class="btn ghost" type="button" id="vSing">▶ 노래만 듣기</button><button class="btn ghost" type="button" id="vTake">이 기기에서 이어서 고치기</button></div>
     ${sunoLinkOk(o.sl) && sunoLinkId(o.sl) ? `<p class="suno-cap">🎵 수노 원곡</p><iframe class="suno-frame" src="https://suno.com/embed/${sunoLinkId(o.sl)}" title="수노 곡 듣기" loading="lazy" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>` : sunoLinkOk(o.sl) ? `<p class="suno-alt"><a href="${esc(o.sl)}" target="_blank" rel="noopener">🎵 수노 원곡 듣기 ↗</a></p>` : ''}
     <ol class="vlyr">${lyrics.map(l => `<li class="${l.chorus ? 'chorus' : ''}">${esc(l.text)}</li>`).join('')}</ol>
+    ${parts.length ? '<div class="seg2 sm vview" id="vView" role="group" aria-label="악보 보기"><button type="button" data-vv="0">노래 악보</button><button type="button" data-vv="1">총보(반주까지)</button></div>' : ''}
     <div class="score full" id="vScore"></div></div>`;
   $('#main').prepend(sec);
   $$('.step:not(#viewer)').forEach(s => { s.hidden = true; });
   const voices = [SC.melodyVoice(melody, lyrics, chords)];
   parts.forEach((p, i) => voices.push(partVoice(p, i, false)));
-  SC.renderAbc($('#vScore'), SC.buildAbc({ title: '', tempo: o.b, key: o.k, bars, perLine: C.METER.lineBars === 3 ? 3 : 2, voices, intro: ly.intro || 0, sections: ly.sections }), { staffwidth: 700 });
+  // 휴대폰처럼 좁은 화면은 노래 악보(선율·가사·코드)부터 크게 — 총보는 단추로(v42)
+  let full = parts.length > 0 && innerWidth >= 700;
+  const vDraw = () => {
+    SC.renderAbc($('#vScore'), SC.buildAbc({ title: '', tempo: o.b, key: o.k, bars, perLine: C.METER.lineBars === 3 ? 3 : 2, voices: full ? voices : voices.slice(0, 1), intro: ly.intro || 0, sections: ly.sections }), { staffwidth: 700 });
+    $$('#vView [data-vv]').forEach(b => b.classList.toggle('on', (b.dataset.vv === '1') === full));
+  };
+  vDraw();
+  if ($('#vView')) $('#vView').onclick = e => { const b = e.target.closest('[data-vv]'); if (!b || (b.dataset.vv === '1') === full) return; full = b.dataset.vv === '1'; vDraw(); };
   const tracks = [{ inst: 'voice', notes: melody, vol: .85 }, ...parts.map(p => ({ inst: SND.soundOf(p.inst), notes: p.notes, vol: p.inst === 'drums' ? .7 : .45 }))];
   $('#vPlay').onclick = e => { S.tempo = o.b; playWith(e.currentTarget, tracks); };
   $('#vSing').onclick = e => { S.tempo = o.b; playWith(e.currentTarget, [tracks[0]]); };
@@ -2579,7 +2628,7 @@ async function mvRecord(btn) {
 buildKb();
 fillSetup();
 MIDI.connectMidi();
-window.addEventListener('resize', () => drawStep());
+window.addEventListener('resize', () => { drawStep(); kbFit(); });
 window.addEventListener('beforeprint', () => { if (document.body.classList.contains('ls-printing')) return; if (U.step !== 8) go(8); }); // 악보 인쇄(총보·파트보)는 그 자리에서
 (async () => {
   if (location.hash.startsWith('#s=') && await viewer(location.hash.slice(3))) { $('#pager').hidden = true; $('#steps').hidden = true; return; }
