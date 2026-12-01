@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=43';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=44';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -148,6 +148,12 @@ function vlCost(prev, v, ctx) {
     const a = pc(prev[j] - prev[i]), b = pc(v[j] - v[i]);
     if ((a === 7 && b === 7) || (a === 0 && b === 0)) { const di = v[i] - prev[i], dj = v[j] - prev[j]; if (di && dj && Math.sign(di) === Math.sign(dj)) c += 6; }
   }
+  if (ctx && ctx.res && prev.length === v.length) { // 4판: 해결 — 7화음의 7음은 2도 아래(또는 그대로), 딸림 → 으뜸(4도 위 뿌리)이면 윗성부 3음(이끎음)은 반음 위로
+    const { sev, lt } = ctx.res;
+    for (let k = 0; k < v.length; k++) { const d = v[k] - prev[k]; if (sev != null && pc(prev[k]) === sev && !(d === 0 || d === -1 || d === -2)) c += 4; }
+    const top = v.length - 1; if (lt != null && pc(prev[top]) === lt && v[top] - prev[top] !== 1) c += 6;
+  }
+  if (ctx && ctx.noTop != null && pc(v[v.length - 1]) === ctx.noTop) c += 6;
   if (ctx && ctx.pb != null && ctx.b !== ctx.pb) {
     const db = ctx.b - ctx.pb;
     [[prev[prev.length - 1], v[v.length - 1], 8], [prev[0], v[0], 3]].forEach(([p0, p1, w]) => {
@@ -175,7 +181,8 @@ function closeVoicing(pcs, prev, lo, hi, n = 3, ctx = null) { // 앞 화음에�
   };
   let best = search(lo);
   // 3판: 노래가 낮아 위가 막혀 베이스와 병행을 피할 자리가 없으면, 그 화음만 단3도 아래까지 내려 찾아본다
-  if (ctx && prev && best && best.cost > vlCost(prev, best.v, null)) { const b2 = search(lo - 3); if (b2 && b2.cost < best.cost) best = b2; }
+  //  4판: 7음·이끎음을 해결할 자리가 없을 때도 — 다만 조금이라도 나아질 때만(비용 3 넘게 줄 때)
+  if (ctx && prev && best && (ctx.res ? best.cost > vlCost(prev, best.v, null) : vlCost(prev, best.v, { pb: ctx.pb, b: ctx.b }) > vlCost(prev, best.v, null))) { const b2 = search(lo - 3); if (b2 && b2.cost + (ctx.res ? 3 : 0) < best.cost) best = b2; }
   const v = best ? best.v : [lo, lo + 4, lo + 7];
   return n >= v.length ? v : n === 3 ? [v[0], v[v.length - 2], v[v.length - 1]] : n === 2 ? [v[0], v[v.length - 1]] : [v[v.length - 1]]; // 인원이 적으면 바깥 성부부터
 }
@@ -199,7 +206,16 @@ export function orchestrate(o) {
   const lastS = chords.length ? chords[chords.length - 1].s : 0;
   // 성부 진행 다듬기(3판부터): 화음을 쌓을 때 앞·지금 베이스(베이스기타 자리 E1~D♯2)를 함께 본다
   const bassP = c => 28 + pc(bassOf(c, tonic) - 4);
-  const vctx = c => { if (!o.vl) return null; const i = chords.indexOf(c); return { pb: i > 0 ? bassP(chords[i - 1]) : null, b: bassP(c) }; };
+  const vctx = c => {
+    if (!o.vl) return null; const i = chords.indexOf(c), pv = i > 0 ? chords[i - 1] : null, x = { pb: pv ? bassP(pv) : null, b: bassP(c) };
+    if ((o.eng || 1) >= 4 && pv) { // 4판: 앞 화음의 7음 · 딸림→으뜸 해결이면 이끎음(앞 화음 3음)
+      const t = chordTones(pv, tonic), q = pv.q;
+      const ltBass = pc(bassOf(pv, tonic)) === t[1]; // 앞 딸림화음이 3음 자리바꿈이면 이끎음은 베이스가 맡아 해결 — 윗성부에 겹치지 않는다
+      x.res = { sev: ['7', 'maj7', 'm7', 'm7b5', 'dim7'].includes(q) && t.length > 3 ? t[3] : null, lt: ['', '7'].includes(q) && pc(c.r - pv.r) === 5 && !ltBass ? t[1] : null };
+    }
+    if ((o.eng || 1) >= 4 && ['', '7'].includes(c.q) && c.b != null) { const t = chordTones(c, tonic); if (pc(bassOf(c, tonic)) === t[1]) x.noTop = t[1]; } // 4판: 3음 자리바꿈 딸림형 화음 — 맨 윗성부에 베이스의 3음(이끎음)을 겹치지 않게
+    return x;
+  };
   const rockish = genre === 'rock' || genre === 'pop' || mood === 'power';
   const soft = genre === 'ballad' || genre === 'acoustic' || mood === 'calm';
   const electric = !soft && genre !== 'acoustic';
@@ -229,6 +245,7 @@ export function orchestrate(o) {
   // 대선율(v21): 길잡이음(3음 · 7화음이면 7음)을 가까이 잇고(7음은 다음 화음의 3음으로 2도 내려 해결),
   //  노래가 길게 끌거나 쉬는 곳에서는 다음 길잡이음까지 음계로 걸어가며(경과음) 노래와 반대로 움직인다 · 노래와 2도로 부딪치면 다른 화음음
   const melAt = s => { const m = melody.find(x => x.p != null && x.s <= s && x.s + x.d > s); return m ? m.p : null; };
+  const melLow = (a, b) => { let lo = null; melody.forEach(x => { if (x.p != null && x.d >= 2 && x.s < b && x.s + x.d > a) lo = lo == null ? x.p : Math.min(lo, x.p); }); return lo; };
   const melBusy = (a, b) => melody.filter(x => x.p != null && x.s >= a && x.s < b).length;
   const scaleNear = (p, s, dir) => { const t = tonicAt(s); let q = p; do { q += dir; } while (!MAJOR.includes(pc(q - t)) && Math.abs(q - p) < 3); return q; };
   function guide(range, pat, players = 1) {
@@ -421,7 +438,8 @@ export function orchestrate(o) {
       let prev = null;
       const rhPat = { pop: [[0, 8], [8, 8]], rock: [[0, 4], [4, 4], [8, 4], [12, 4]], acoustic: [[0, 8], [8, 8]], ballad: 'broken', dance: [[2, 2], [6, 2], [10, 2], [14, 2]], hiphop: [[0, 16]] }[genre] || [[0, 8], [8, 8]];
       chords.forEach(c => {
-        const mTop = melAt(c.s), hiR = mTop != null ? Math.max(67, Math.min(79, mTop - 1)) : 79; // 오른손 화음은 노래 아래로
+        const mTop = melAt(c.s), mLo = (o.eng || 1) >= 4 ? melLow(c.s, c.s + c.d) : null;
+        const hiR = mTop != null ? (mLo != null ? Math.max(64, Math.min(79, Math.min(mTop, mLo + 2) - 1)) : Math.max(67, Math.min(79, mTop - 1))) : 79; // 오른손 화음은 노래 아래로(4판: 그 화음 동안 노래의 가장 낮은 음까지 보고)
         const t = chordTones(c, tonic), v = closeVoicing(t, prev, 55, hiR, 3, vctx(c)); prev = v;
         const root = fit(bassOf(c, tonic), 40, 52), last = c.s === lastS, intro = kindAt(c.s) === 'intro';
         if (is44() && !last && !intro && ['pop', 'acoustic', 'ballad', 'orch'].includes(genre)) { // 피아노다운 짜임(v21)
