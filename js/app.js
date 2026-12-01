@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=50';
-import * as SND from './sound.js?v=50';
-import * as MIDI from './midi.js?v=50';
-import * as SC from './score.js?v=50';
-import * as HUM from './hum.js?v=50';
+import * as C from './core.js?v=51';
+import * as SND from './sound.js?v=51';
+import * as MIDI from './midi.js?v=51';
+import * as SC from './score.js?v=51';
+import * as HUM from './hum.js?v=51';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=50';
-import * as PLUS from './plus.js?v=50';
-import * as ORCH from './orch.js?v=50';
-import * as CAM from './cam.js?v=50';
-import * as A2S from './a2s.js?v=50';
-import * as A2Q from './a2q.js?v=50';
-import * as MXL from './mxl.js?v=50';
+import { createEditor, activeEditor } from './editor.js?v=51';
+import * as PLUS from './plus.js?v=51';
+import * as ORCH from './orch.js?v=51';
+import * as CAM from './cam.js?v=51';
+import * as A2S from './a2s.js?v=51';
+import * as A2Q from './a2q.js?v=51';
+import * as MXL from './mxl.js?v=51';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1380,13 +1380,15 @@ const ENS_NOTE = {
   oboe: '벌스 대선율 · 후렴 선율', bassoon: '근음을 길게 · 후렴은 근음·5음', horn: 'F 이조 · 화음을 길게(전주·후렴)', violin2: '벌스 피치카토 · 후렴 안쪽 화음', viola: '가온음자리표 · 안쪽 성부',
   contrabass: '근음 · 한 옥타브 위로 적음', harp: '큰보표 · 화음 펼침', timpani: '으뜸음·딸림음 두 북 · 굴림',
 };
-$('#ensPre').insertAdjacentHTML('beforeend', Object.entries(ORCH.PRESETS).map(([k, p]) => `<button type="button" data-pre="${k}">${p.name}</button>`).join(''));
+// 미리 짜 둔 편성(v51: 20가지) — 묶음별로
+$('#ensPre').insertAdjacentHTML('beforeend', Object.entries(ORCH.PRESET_GROUPS || { all: '' }).map(([g, gl]) => { const ps = Object.entries(ORCH.PRESETS).filter(([, p]) => (p.grp || 'all') === g); return ps.length ? `<div class="ens-pre-g">${gl ? `<em>${gl}</em>` : ''}${ps.map(([k, p]) => `<button type="button" data-pre="${k}" title="${esc(C.GENRES[p.genre] || '')}${p.mood ? ' · ' + esc(C.MOODS[p.mood] || '') : ''}">${esc(p.name)}</button>`).join('')}</div>` : ''; }).join(''));
 $('#ensPre').addEventListener('click', ev => {
   const b = ev.target.closest('[data-pre]'); if (!b) return;
   const p = ORCH.PRESETS[b.dataset.pre], zero = Object.fromEntries(Object.keys(ORCH.defaultEns()).map(k => [k, 0]));
-  S.arr.settings.ens = { ...zero, ...p.ens }; if (p.genre) S.arr.settings.genre = p.genre;
+  S.arr.settings.ens = { ...zero, ...p.ens }; if (p.genre) S.arr.settings.genre = p.genre; if (p.mood) S.arr.settings.mood = p.mood;
+  $$('#ensPre [data-pre]').forEach(x => x.classList.toggle('on', x === b));
   save(); ensUI(); reorch(); r6();
-  toast(`${p.name} 편성으로 바꿨어요 — 장르: ${C.GENRES[S.arr.settings.genre]}`);
+  toast(`${p.name} 편성으로 바꿨어요 — ${C.GENRES[S.arr.settings.genre]} · ${C.MOODS[S.arr.settings.mood] || ''} · 편성 칸에서 사람 수를 고쳐도 돼요`);
 });
 const staffN = (k, n) => (!n ? 0 : k === 'keys' || k === 'harp' ? 2 : k === 'guitar' ? Math.min(2, n) : 1);
 function ensUI() {
@@ -2253,8 +2255,8 @@ function fullVoices(melody) {
   return { voices, parts, chords, intro: intro || 0, sections: parts.length ? sections : null };
 }
 // 악보 머리: 제목·부제·지은이·빠르기 말·편성 줄
-const STYLE = { pop: 'Pop', ballad: 'Ballad', rock: 'Rock', acoustic: 'Acoustic', dance: 'Dance', hiphop: 'Hip-hop' };
-const isOrch = () => { const v = chosen(); const g = (v && v.settings && v.settings.genre) || S.arr.settings.genre; return g === 'orch'; };
+const STYLE = { pop: 'Pop', ballad: 'Ballad', rock: 'Rock', acoustic: 'Acoustic', dance: 'Dance', hiphop: 'Hip-hop', kids: 'Children\'s Song', trot: 'Trot', citypop: 'City Pop', funk: 'Funk', jazz: 'Swing', bossa: 'Bossa Nova', reggae: 'Reggae', country: 'Country', lofi: 'Lo-fi', rnb: 'R&B' }; // v51: 장르 더
+const isOrch = () => { const v = chosen(); const g = (v && v.settings && v.settings.genre) || S.arr.settings.genre; return C.baseGenre(g) === 'orch'; }; // 행진곡·영화음악도 관현악 머리말
 function scoreHeader(fv) {
   const t = S.tempo, pace = t < 76 ? 'Slow' : t < 112 ? 'Medium' : 'Up-tempo';
   const orch = isOrch(), word = t < 60 ? 'Largo' : t < 72 ? 'Adagio' : t < 88 ? 'Andante' : t < 110 ? 'Moderato' : t < 126 ? 'Allegretto' : 'Allegro';

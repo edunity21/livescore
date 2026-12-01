@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=50';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts, baseGenre, baseMood } from './core.js?v=51';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -73,17 +73,67 @@ export const ENS_ORDER = ['flute', 'recorder', 'oboe', 'clarinet', 'bassoon', 's
 export const ORCH_ORDER = ['flute', 'recorder', 'oboe', 'clarinet', 'bassoon', 'sax', 'horn', 'trumpet', 'trombone', 'timpani', 'mallet', 'drums', 'cajon', 'tamb', 'harp', 'guitar', 'uke', 'keys', 'bass', 'violin', 'violin2', 'strings', 'viola', 'cello', 'contrabass'];
 export const defaultEns = () => ({ vocal: 4, flute: 0, recorder: 0, oboe: 0, clarinet: 0, bassoon: 0, sax: 0, horn: 0, trumpet: 0, trombone: 0, violin: 0, violin2: 0, strings: 0, viola: 0, cello: 0, contrabass: 0, harp: 0, guitar: 1, uke: 0, keys: 1, bass: 1, timpani: 0, mallet: 0, drums: 1, cajon: 0, tamb: 0 });
 // 미리 짜 둔 편성
+// v51: 4가지 → 20가지 — 묶음(grp)마다 장르·분위기도 함께 고른다(고른 뒤 편성 칸에서 사람 수를 고치면 된다)
+export const PRESET_GROUPS = { pop: '대중음악 · 밴드', class: '학급 합주', orch: '관현악 · 실내악', voice: '노래 중심' };
+const NB = { guitar: 0, keys: 0, bass: 0, drums: 0 }; // 기본 밴드를 비우고 시작
 export const PRESETS = {
-  band: { name: '밴드', ens: defaultEns(), genre: 'pop' },
-  orch: { name: '관현악(학교 오케스트라)', genre: 'orch', ens: { vocal: 4, flute: 2, oboe: 1, clarinet: 2, bassoon: 1, horn: 2, trumpet: 2, trombone: 1, timpani: 1, harp: 1, violin: 6, violin2: 6, viola: 4, cello: 3, contrabass: 1, guitar: 0, keys: 0, bass: 0, drums: 0 } },
-  chamber: { name: '현악 합주 + 피아노', genre: 'orch', ens: { vocal: 4, violin: 4, violin2: 4, viola: 2, cello: 2, contrabass: 1, keys: 1, guitar: 0, bass: 0, drums: 0 } },
-  class: { name: '학급 합주(리코더·우쿨렐레)', genre: 'acoustic', ens: { vocal: 20, recorder: 8, uke: 8, mallet: 2, keys: 1, guitar: 0, bass: 0, drums: 0, cajon: 1, tamb: 2 } },
+  band: { grp: 'pop', name: '밴드', ens: defaultEns(), genre: 'pop', mood: 'bright' },
+  rock: { grp: 'pop', name: '록 밴드(기타 둘)', genre: 'rock', mood: 'power', ens: { vocal: 4, guitar: 2, keys: 1, bass: 1, drums: 1 } },
+  brasspop: { grp: 'pop', name: '브라스 팝(혼 섹션)', genre: 'pop', mood: 'power', ens: { vocal: 4, sax: 2, trumpet: 2, trombone: 1, guitar: 1, keys: 1, bass: 1, drums: 1 } },
+  dance: { grp: 'pop', name: '댄스 · K-팝', genre: 'dance', mood: 'bright', ens: { vocal: 6, keys: 1, guitar: 1, bass: 1, drums: 1, strings: 4 } },
+  hiphop: { grp: 'pop', name: '힙합 비트', genre: 'hiphop', mood: 'power', ens: { vocal: 4, keys: 1, bass: 1, drums: 1, ...{ guitar: 0 } } },
+  acoustic: { grp: 'pop', name: '어쿠스틱 트리오(기타·카혼)', genre: 'acoustic', mood: 'calm', ens: { vocal: 4, guitar: 1, bass: 1, cajon: 1, ...{ keys: 0, drums: 0 } } },
+  ballad: { grp: 'pop', name: '피아노 발라드 + 현악', genre: 'ballad', mood: 'calm', ens: { vocal: 4, keys: 1, strings: 6, cello: 1, bass: 1, ...{ guitar: 0, drums: 0 } } },
+  class: { grp: 'class', name: '리코더 · 우쿨렐레', genre: 'acoustic', mood: 'bright', ens: { ...NB, vocal: 20, recorder: 8, uke: 8, mallet: 2, keys: 1, cajon: 1, tamb: 2 } },
+  classrec: { grp: 'class', name: '리코더 합주 + 피아노', genre: 'acoustic', mood: 'calm', ens: { ...NB, vocal: 12, recorder: 16, keys: 1, tamb: 1 } },
+  classuke: { grp: 'class', name: '우쿨렐레 반 합주', genre: 'acoustic', mood: 'bright', ens: { ...NB, vocal: 15, uke: 20, cajon: 2, tamb: 2 } },
+  orff: { grp: 'class', name: '실로폰 · 타악 합주(오르프)', genre: 'acoustic', mood: 'bright', ens: { ...NB, vocal: 15, mallet: 4, recorder: 6, cajon: 2, tamb: 4, keys: 1 } },
+  classband: { grp: 'class', name: '반 밴드(리코더·기타·건반·드럼)', genre: 'pop', mood: 'bright', ens: { vocal: 10, recorder: 8, guitar: 1, keys: 1, bass: 1, drums: 1, tamb: 2 } },
+  orch: { grp: 'orch', name: '관현악(학교 오케스트라)', genre: 'orch', mood: 'bright', ens: { ...NB, vocal: 4, flute: 2, oboe: 1, clarinet: 2, bassoon: 1, horn: 2, trumpet: 2, trombone: 1, timpani: 1, harp: 1, violin: 6, violin2: 6, viola: 4, cello: 3, contrabass: 1 } },
+  windband: { grp: 'orch', name: '관악합주(윈드 오케스트라)', genre: 'orch', mood: 'power', ens: { ...NB, vocal: 4, flute: 4, clarinet: 6, sax: 4, horn: 2, trumpet: 4, trombone: 3, contrabass: 1, timpani: 1, mallet: 2, drums: 1 } },
+  chamber: { grp: 'orch', name: '현악 합주 + 피아노', genre: 'orch', mood: 'calm', ens: { ...NB, vocal: 4, violin: 4, violin2: 4, viola: 2, cello: 2, contrabass: 1, keys: 1 } },
+  quartet: { grp: 'orch', name: '현악 4중주', genre: 'orch', mood: 'calm', ens: { ...NB, vocal: 2, violin: 1, violin2: 1, viola: 1, cello: 1 } },
+  woodwind: { grp: 'orch', name: '목관 5중주', genre: 'orch', mood: 'calm', ens: { ...NB, vocal: 2, flute: 1, oboe: 1, clarinet: 1, horn: 1, bassoon: 1 } },
+  brass: { grp: 'orch', name: '금관 앙상블', genre: 'orch', mood: 'power', ens: { ...NB, vocal: 2, trumpet: 2, horn: 2, trombone: 2, timpani: 1 } },
+  cinema: { grp: 'orch', name: '영화음악(현악·호른·팀파니·하프)', genre: 'orch', mood: 'power', ens: { ...NB, vocal: 4, strings: 8, cello: 2, contrabass: 1, horn: 4, trombone: 2, timpani: 1, harp: 1 } },
+  choir: { grp: 'voice', name: '합창 + 피아노', genre: 'ballad', mood: 'calm', ens: { ...NB, vocal: 30, keys: 1 } },
+  pianotrio: { grp: 'voice', name: '노래 + 피아노 3중주(바이올린·첼로)', genre: 'ballad', mood: 'calm', ens: { ...NB, vocal: 4, violin: 1, cello: 1, keys: 1 } },
 };
 const HANDS = ['crash', 'snare', 'tom', 'ride', 'hat']; // 드러머의 두 손: 앞쪽이 먼저
 
 // ── 작은 도구 ──
 const clip = (ns, a, b) => ns.filter(n => n.s >= a && n.s < b).map(n => ({ ...n, d: Math.min(n.d, b - n.s) })).filter(n => n.d > 0);
 function fit(p, lo, hi) { while (p < lo) p += 12; while (p > hi) p -= 12; return p < lo ? p + 12 : p; }
+// 선율을 악기 음역으로 옮기기(v51): 음마다 옥타브를 고르면 선율이 위아래로 왔다 갔다 한다
+//  → 프레이즈(한 박 넘게 쉬는 곳까지)째 같은 옥타브로 옮기고, 앞 프레이즈와 같은 옮김을 아낀다 · 그래도 음역을 넘는 음만 그 음을 접는다
+function phraseFit(ns, lo, hi, alt = null) {
+  if (!ns.length) return [];
+  const sorted = ns.slice().sort((a, b) => a.s - b.s), mid = (lo + hi) / 2, phrases = []; let cur = [];
+  sorted.forEach((n, i) => { const pv = sorted[i - 1]; if (pv && n.s - (pv.s + pv.d) >= 4) { phrases.push(cur); cur = []; } cur.push(n); });
+  if (cur.length) phrases.push(cur);
+  const ps = sorted.map(n => n.p).sort((a, b) => a - b), base = Math.round((mid - ps[ps.length >> 1]) / 12) * 12;
+  let prevSh = base; const out = [];
+  for (const ph of phrases) {
+    let best = null;
+    for (const sh of [base - 24, base - 12, base, base + 12, base + 24]) {
+      const over = ph.reduce((a, n) => a + (n.p + sh < lo ? lo - n.p - sh : n.p + sh > hi ? n.p + sh - hi : 0), 0), cnt = ph.filter(n => n.p + sh < lo || n.p + sh > hi).length;
+      const avg = ph.reduce((a, n) => a + n.p, 0) / ph.length + sh;
+      const cost = cnt * 10 + over * .5 + Math.abs(avg - mid) / 12 + (sh !== prevSh ? 1.2 : 0) + (sh !== base ? .5 : 0);
+      if (!best || cost < best.cost) best = { sh, cost };
+    }
+    prevSh = best.sh;
+    let last = null;
+    ph.forEach(n => {
+      let p = n.p + best.sh;
+      if (p < lo || p > hi) { // 그래도 음역 밖: 옥타브로 접으면 7도·9도로 뛴다 → 바로 앞 음에 가까운 그 자리 화음음(있으면)과 견줘 가까운 쪽
+        const f = fit(p, lo, hi), a = alt && last != null ? alt(n, last, lo, hi) : null;
+        p = a != null && Math.abs(a - last) < Math.abs(f - last) ? a : f;
+      }
+      last = p; out.push({ ...n, p });
+    });
+  }
+  return out;
+}
 function tonesIn(pcs, lo, hi) { const out = []; for (let p = lo; p <= hi; p++) if (pcs.includes(pc(p))) out.push(p); return out; }
 function nearest(cands, prev) { return cands.reduce((b, p) => (b == null || Math.abs(p - prev) < Math.abs(b - prev) ? p : b), null); }
 function mono(ns) {
@@ -103,9 +153,7 @@ function lineFrom(src, k, [lo, hi]) { // 여러 음 재료 → k번째 성부(0 
   const gs = onsets(src).filter(g => g.ps.length > k);
   if (!gs.length) return [];
   const raw = gs.map(g => ({ p: g.ps[k], s: g.s, d: g.d }));
-  const med = raw.map(n => n.p).sort((a, b) => a - b)[raw.length >> 1];
-  const sh = Math.round(((lo + hi) / 2 - med) / 12) * 12;
-  return mono(raw.map(n => ({ ...n, p: fit(n.p + sh, lo, hi) })));
+  return mono(phraseFit(raw, lo, hi)); // v51: 프레이즈째 옮김(예전: 음마다 접어 옥타브가 왔다 갔다)
 }
 function below3(p, tonic) { // 음계를 따라 3도 아래
   if (!MAJOR.includes(pc(p - tonic))) return null;
@@ -198,7 +246,11 @@ function guitarShape(c, tonic, power) { // 기타 한 사람이 잡을 수 있�
 // ── 본체 ──
 // o: {melody, chords, key, bars, start, end, intro, sections, lead, genre, mood, ens, chorusBar(b), sources?, old?:{drums,bass}}
 export function orchestrate(o) {
-  const { chords, key, genre = 'pop', mood = 'bright', melody = [] } = o;
+  const { chords, key, melody = [] } = o;
+  const style = o.style || o.genre || 'pop', genre = baseGenre(style), mood = baseMood(o.moodX || o.mood || 'bright'); // v51: 새 장르·분위기는 바탕 짜임 + 저마다의 반주 리듬
+  // 장르마다 반주 리듬(16분음표 자리) — 기타 스트로크 · 우쿨렐레 · 키보드 오른손
+  const STRUM = { kids: [0, 4, 8, 12], march: [4, 12], trot: [4, 12], country: [0, 4, 8, 12], citypop: [0, 6, 10, 14], funk: [2, 6, 10, 14], jazz: [4, 12], bossa: [0, 6, 12], reggae: [4, 12], lofi: [0, 10], rnb: [0, 6, 10], cinema: [0, 8] }[style];
+  const RH = { kids: [[0, 4], [4, 4], [8, 4], [12, 4]], march: [[4, 4], [12, 4]], trot: [[4, 4], [12, 4]], country: [[4, 4], [12, 4]], citypop: [[0, 6], [6, 4], [10, 6]], funk: [[2, 2], [6, 2], [10, 2], [14, 2]], jazz: [[4, 2], [10, 4]], bossa: [[0, 6], [6, 6], [12, 4]], reggae: [[4, 2], [12, 2]], lofi: [[0, 16]], rnb: [[0, 6], [6, 10]] }[style];
   const start = o.start ?? 0, end = o.end ?? barStart(o.bars || 0);
   const ens = { ...defaultEns(), ...(o.ens || {}) };
   const src = o.sources || {}, old = o.old || {}, lead = o.lead || [];
@@ -242,16 +294,30 @@ export function orchestrate(o) {
     const nm = extra.name ?? `${info.name}${players > 1 ? ` (${players}명)` : players === 1 && info.divisi ? '(솔로)' : ''}`;
     parts.push({ id, inst: info.snd, gm: info.gm, name: nm, sub: extra.sub ?? info.sub, clef: extra.clef ?? info.clef, players, band: true, notes: clip(notes, start, end), dyn: extra.dyn ?? dynFor(extra.role), tech: extra.tech || [], ...(info.disp ? { disp: info.disp } : {}), ...(info.trans ? { trans: info.trans } : {}), ...Object.fromEntries(Object.entries(extra).filter(([k]) => ['disp', 'group', 'drum', 'slash'].includes(k))) });
   };
-  const leadIn = (range) => lead.map(n => ({ ...n, p: fit(n.p + 12 * Math.round(((range[0] + range[1]) / 2 - n.p) / 12), range[0], range[1]) }));
+  const E6 = (o.eng || 1) >= 6; // 6판(v51): 선율 옥타브를 프레이즈째 · 왼손·실로폰 가까운 자리로 · 아랫성부는 화음을 따라
+  const altTone = (n, last, lo, hi) => { const c = chordAt(n.s); if (!c) return null; return nearest(tonesIn(chordTones(c, tonic), lo, hi), last); };
+  const leadIn = (range) => E6 ? phraseFit(lead, range[0], range[1], altTone) : lead.map(n => ({ ...n, p: fit(n.p + 12 * Math.round(((range[0] + range[1]) / 2 - n.p) / 12), range[0], range[1]) })); // 6판: 전주 훅도 프레이즈째(예전: 음마다 가운데로 끌어와 선율 모양이 깨졌다)
   // 후렴이 없으면(수노 곡처럼 Intro·Verse만) 노래 구간 전체를 '주 구간'으로 본다
   const mainK = sections.some(x => kindOf(x.name) === 'chorus') ? 'chorus' : 'verse';
-  const octFit = (ns, [lo, hi]) => { if (!ns.length) return []; const med = ns.map(n => n.p).sort((a, b) => a - b)[ns.length >> 1]; const sh = Math.round(((lo + hi) / 2 - med) / 12) * 12; return mono(ns.map(n => ({ ...n, p: fit(n.p + sh, lo, hi) }))); };
+  const octFit = (ns, [lo, hi]) => { if (!ns.length) return []; if (E6) return mono(phraseFit(ns, lo, hi, altTone)); const med = ns.map(n => n.p).sort((a, b) => a - b)[ns.length >> 1]; const sh = Math.round(((lo + hi) / 2 - med) / 12) * 12; return mono(ns.map(n => ({ ...n, p: fit(n.p + sh, lo, hi) }))); }; // 6판: 프레이즈째
   const melIn = k => melody.filter(m => m.p != null && m.s >= 0 && kindAt(m.s) === k).map(m => ({ p: m.p, s: m.s, d: m.d }));
   // 그 자리의 조 · 그 자리 화음(전조·반음계 화성에서도 어울리게)
   const tonicAt = s => (KEYS[keyAtS(Math.max(0, s), key)] || KEYS.C).tonic;
   const chordAt = s => { let c = null; for (const x of chords) { if (x.s <= s) c = x; else break; } return c; };
   // 아랫성부(3도·6도 아래): 그 자리 화음음 가운데 3~9반음 아래에서 가장 가까운 음 — 없으면 음계 3도
   const harmBelow = (p, s) => { const c = chordAt(s); if (c) { const t = chordTones(c, tonic); for (let d = 3; d <= 9; d++) if (t.includes(pc(p - d))) return p - d; } return below3(p, tonicAt(s)); };
+  // 노래 아래 화음 선율(v51): 노래 음이 화음음이거나 한 박 넘게 끌면 그 자리 화음음 가운데 3도 → 6도 → 4·5도 아래(앞 음과 가까운 것),
+  //  짧은 경과음은 그 자리 조의 음계 3도 아래로 나란히 — 예전에는 화음을 보지 않고 늘 원래 조의 3도 아래라 센박에 화음 밖 음이 나왔다(전조한 곳은 조도 어긋남)
+  const harmUnder = ns => { let prev = null; const rank = d => (d === 3 || d === 4 ? 0 : d === 8 || d === 9 ? 1 : 2);
+    const stepDown = (p, n, t0) => { if (!MAJOR.includes(pc(p - t0))) return null; let q = p, k = 0; while (k < n) { q--; if (MAJOR.includes(pc(q - t0))) k++; } return q; }; // 음계로 n칸 아래(3도 = 2칸, 6도 = 5칸)
+    return ns.map(m => {
+      const c = chordAt(m.s), t = c ? chordTones(c, tonic) : null, ct = t && t.includes(pc(m.p)); let cs = [];
+      if (t && (ct || m.d >= 4)) for (let d = 3; d <= 9; d++) { if (t.includes(pc(m.p - d))) cs.push({ q: m.p - d, r: rank(d) }); }
+      if (!cs.length) { const t0 = tonicAt(m.s); [[2, 0], [5, 1]].forEach(([n, r]) => { const q = stepDown(m.p, n, t0); if (q != null) cs.push({ q, r }); }); if (!cs.length) cs.push({ q: m.p - 3, r: 0 }); } // 짧은 경과음: 음계 3도 또는 6도 아래 — 앞 음과 가까운 쪽(나란히 움직이게)
+      const cost = x => x.r * 1.2 + (prev != null ? Math.abs(x.q - prev) * .5 : 0); // 3도 > 6도 > 4·5도 · 앞 음과 가까운 것(성부가 한 자리를 지키게)
+      const q = cs.sort((a, b) => cost(a) - cost(b))[0].q;
+      prev = q; return { ...m, p: q };
+    }); };
   const withThird = (ns, range, n) => n < 2 ? ns : ns.map(x => { const q = harmBelow(x.p, x.s); return q == null || q < range[0] ? x : { ...x, chord: [q, x.p] }; });
   // 학생 연주용으로 쉽게: 16분음표처럼 아주 짧은 음은 앞 음에 붙인다
   const easy = ns => { const out = []; mono(ns).forEach(n => { const l = out[out.length - 1]; if (n.d < 2 && l && l.s + l.d >= n.s) { l.d += n.d; return; } out.push({ ...n, d: Math.max(2, n.d) }); }); return mono(out); };
@@ -335,7 +401,7 @@ export function orchestrate(o) {
   if (ens.clarinet > 0) {
     const info = ENS.clarinet, n = Math.min(ens.clarinet, info.divisi);
     const cm = mainK === 'chorus' ? guide(info.range, c => H2(c), n).filter(x => kindAt(x.s) === 'verse') : [];
-    const har = octFit(melIn(mainK).map(m => ({ ...m, p: below3(m.p, tonic) ?? m.p - 3 })), info.range);
+    const har = octFit(E6 ? harmUnder(melIn(mainK)) : melIn(mainK).map(m => ({ ...m, p: below3(m.p, tonic) ?? m.p - 3 })), info.range); // 6판: 그 자리 화음·조를 따르는 아랫성부
     add('cl', info, easy([...cm, ...har]), { players: ens.clarinet });
   }
   // 알토 색소폰: 벌스는 길게, 주 구간은 팝 혼 리프(엇박 찌르기)
@@ -392,7 +458,7 @@ export function orchestrate(o) {
     const info = ENS.guitar, nm = (electric ? '일렉기타' : '어쿠스틱 기타');
     const two = ens.guitar >= 2;
     const g1 = [];
-    const strum = { pop: [0, 4, 6, 10, 12], rock: [0, 4, 6, 10, 12], acoustic: [0, 4, 6, 10, 12], ballad: [0, 8], dance: [2, 6, 10, 14], hiphop: [0, 10] }[genre] || [0, 4, 8, 12];
+    const strum = STRUM || { pop: [0, 4, 6, 10, 12], rock: [0, 4, 6, 10, 12], acoustic: [0, 4, 6, 10, 12], ballad: [0, 8], dance: [2, 6, 10, 14], hiphop: [0, 10] }[genre] || [0, 4, 8, 12];
     const strumX = { ballad: 'groups', hiphop: 'groups', dance: 'off' }[genre] || 'strum';
     chords.forEach(c => {
       const k = c.s === lastS ? 'end' : kindAt(c.s);
@@ -423,7 +489,7 @@ export function orchestrate(o) {
   // 우쿨렐레(반 전체도): 리듬 빗금 + 코드 기호 — 스트로크 무늬는 장르에 따라
   if (ens.uke > 0) {
     const info = ENS.uke, ns = []; let prev = null;
-    const strum = { pop: [0, 4, 6, 10, 12], acoustic: [0, 4, 6, 10, 12], ballad: [0, 8], rock: [0, 2, 4, 6, 8, 10, 12, 14], dance: [2, 6, 10, 14], hiphop: [0, 6, 10] }[genre] || [0, 4, 8, 12];
+    const strum = STRUM || { pop: [0, 4, 6, 10, 12], acoustic: [0, 4, 6, 10, 12], ballad: [0, 8], rock: [0, 2, 4, 6, 8, 10, 12, 14], dance: [2, 6, 10, 14], hiphop: [0, 6, 10] }[genre] || [0, 4, 8, 12];
     chords.forEach(c => {
       const v = closeVoicing(chordTones(c, tonic), prev, 60, 76, 3, vctx(c)); prev = v;
       const k = c.s === lastS ? 'end' : kindAt(c.s);
@@ -449,14 +515,15 @@ export function orchestrate(o) {
       });
       R = mono(R); L = mono(L);
     } else {
-      let prev = null;
-      const rhPat = { pop: [[0, 8], [8, 8]], rock: [[0, 4], [4, 4], [8, 4], [12, 4]], acoustic: [[0, 8], [8, 8]], ballad: 'broken', dance: [[2, 2], [6, 2], [10, 2], [14, 2]], hiphop: [[0, 16]] }[genre] || [[0, 8], [8, 8]];
+      let prev = null, prevRoot = null;
+      const rootNear = c => { const b = bassOf(c, tonic); if (!E6) return fit(b, 40, 52); const cs = tonesIn([b], 38, 53); const r = prevRoot == null ? fit(b, 40, 52) : cs.reduce((x, p) => (x == null || Math.abs(p - prevRoot) + Math.abs(p - 46) * .35 < Math.abs(x - prevRoot) + Math.abs(x - 46) * .35 ? p : x), null); prevRoot = r; return r; }; // 6판: 왼손 근음은 앞 근음과 가까운 옥타브(예전: E2~E3 칸에 고정이라 D3→E2처럼 뛰었다)
+      const rhPat = RH || { pop: [[0, 8], [8, 8]], rock: [[0, 4], [4, 4], [8, 4], [12, 4]], acoustic: [[0, 8], [8, 8]], ballad: 'broken', dance: [[2, 2], [6, 2], [10, 2], [14, 2]], hiphop: [[0, 16]] }[genre] || [[0, 8], [8, 8]];
       chords.forEach(c => {
         const mTop = melAt(c.s), mLo = (o.eng || 1) >= 4 ? melLow(c.s, c.s + c.d) : null;
         const hiR = mTop != null ? (mLo != null ? Math.max(64, Math.min(79, Math.min(mTop, mLo + 2) - 1)) : Math.max(67, Math.min(79, mTop - 1))) : 79; // 오른손 화음은 노래 아래로(4판: 그 화음 동안 노래의 가장 낮은 음까지 보고)
         const t = chordTones(c, tonic), v = closeVoicing(t, prev, 55, hiR, 3, vctx(c)); prev = v;
-        const root = fit(bassOf(c, tonic), 40, 52), last = c.s === lastS, intro = kindAt(c.s) === 'intro';
-        if (is44() && !last && !intro && ['pop', 'acoustic', 'ballad', 'orch'].includes(genre)) { // 피아노다운 짜임(v21)
+        const root = rootNear(c), last = c.s === lastS, intro = kindAt(c.s) === 'intro';
+        if (is44() && !last && !intro && !RH && ['pop', 'acoustic', 'ballad', 'orch'].includes(genre)) { // 피아노다운 짜임(v21) — 저마다 반주 리듬이 있는 장르(v51)는 그 리듬으로
           const k = kindAt(c.s), main = k === mainK, slow = genre === 'ballad' || genre === 'orch' || soft;
           const cut = pat => pat.filter(([u]) => u < c.d).map(([u, d]) => [u, Math.min(d, c.d - u)]);
           const rhP = slow ? (main ? [[0, 4], [4, 4], [8, 4], [12, 4]] : [[0, 8], [8, 8]]) : (main ? [[0, 4], [4, 2], [6, 2], [8, 4], [12, 2], [14, 2]] : [[0, 6], [6, 2], [8, 8]]);
@@ -509,13 +576,17 @@ export function orchestrate(o) {
   }
   // 실로폰: 전주 훅 · 주 구간은 화음음 8분음표 아르페지오(반짝이는 종소리)
   if (ens.mallet > 0) {
-    const info = ENS.mallet, ns = [...leadIn([72, 91])];
+    const info = ENS.mallet, ns = [...leadIn([72, 91])]; let prevR = null;
     chords.forEach(c => {
       const k = c.s === lastS ? 'end' : kindAt(c.s); if (k === 'intro' && lead.length) return;
-      const t = chordTones(c, tonic), r = fit(t[0], 72, 83), seq = [r, fit(t[1], r, r + 11), fit(t[2], r, r + 11), r + 12];
-      if (k === 'end') { ns.push({ p: r + 12, s: c.s, d: c.d }); return; }
-      if (k !== mainK) return;
-      const order = [0, 1, 2, 3, 2, 1, 0, 1];
+      const t = chordTones(c, tonic);
+      let r = fit(t[0], 72, 83);
+      if (E6) { r = prevR == null ? r : nearest(tonesIn([t[0]], 67, c.d <= 8 ? 86 : 81), prevR); } // 반 마디(맨 위가 5음)면 조금 더 높이까지 // 6판: 펼침화음 자리를 앞 화음 끝음과 가깝게(예전: 화음마다 뿌리를 72~83 칸에 고정해 화음이 바뀔 때마다 뛰었다)
+      const seq = [r, fit(t[1], r, r + 11), fit(t[2], r, r + 11), r + 12];
+      if (k === 'end') { ns.push({ p: E6 ? seq[0] : r + 12, s: c.s, d: c.d }); return; }
+      if (k !== mainK) { if (E6) prevR = seq[1]; return; }
+      const order = E6 && c.d <= 8 ? [0, 1, 2, 1] : E6 && r + 12 > info.range[1] ? [0, 1, 2, 1, 0, 1, 2, 1] : [0, 1, 2, 3, 2, 1, 0, 1]; // 6판: 반 마디 화음은 올라갔다 내려와(맨 위 8도에서 끝나 다음 뿌리로 뛰지 않게)
+      if (E6) prevR = seq[order[(Math.ceil(c.d / 2) - 1) % order.length]];
       for (let u = 0, i = 0; u < c.d; u += 2, i++) ns.push({ p: Math.min(info.range[1], seq[order[i % 8]]), s: c.s + u, d: 2 });
     });
     add('xyl', info, mono(ns), { players: ens.mallet, tech: [{ s: start, text: '단단한 채' }] });
