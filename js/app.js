@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=49';
-import * as SND from './sound.js?v=49';
-import * as MIDI from './midi.js?v=49';
-import * as SC from './score.js?v=49';
-import * as HUM from './hum.js?v=49';
+import * as C from './core.js?v=50';
+import * as SND from './sound.js?v=50';
+import * as MIDI from './midi.js?v=50';
+import * as SC from './score.js?v=50';
+import * as HUM from './hum.js?v=50';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=49';
-import * as PLUS from './plus.js?v=49';
-import * as ORCH from './orch.js?v=49';
-import * as CAM from './cam.js?v=49';
-import * as A2S from './a2s.js?v=49';
-import * as A2Q from './a2q.js?v=49';
-import * as MXL from './mxl.js?v=49';
+import { createEditor, activeEditor } from './editor.js?v=50';
+import * as PLUS from './plus.js?v=50';
+import * as ORCH from './orch.js?v=50';
+import * as CAM from './cam.js?v=50';
+import * as A2S from './a2s.js?v=50';
+import * as A2Q from './a2q.js?v=50';
+import * as MXL from './mxl.js?v=50';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1017,7 +1017,7 @@ $('#rangeCard').addEventListener('click', e => {
   if (b.id === 'rBest') { const k = b.dataset.k, sh = +b.dataset.sh, old = S.key; S.key = k; transposeAll(sh, old); toast(`${KN(k)}으로 옮겼어요`); return; }
   if (b.dataset.oct) { transposeAll(+b.dataset.oct * 12, S.key); toast(+b.dataset.oct > 0 ? '한 옥타브 올렸어요' : '한 옥타브 내렸어요'); }
 });
-$('#rKey').onchange = e => { const to = e.target.value, old = S.key; if (to === old) return; const sh = C.keyShift(old, to); S.key = to; if (!sh) { save(); refresh(); return; } transposeAll(sh, old); toast(`곡 전체를 ${KN(to)}으로 옮겼어요`); };
+$('#rKey').onchange = e => { const to = e.target.value, old = S.key; if (to === old) return; const sh = C.keyShift(old, to); S.key = to; if (!sh) { save(); refresh(); return; } transposeAll(sh, old); toast(`곡 전체를 ${KN(to)}으로 옮겼어요 — 🎵 이 조로 선율 MP3로 받을 수 있어요`); };
 // 작곡 기법: 마디 반복·동형진행·역행·전위
 function barToolUI() {
   const bars = totalBars(), opt = (sel) => Array.from({ length: bars }, (_, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${i + 1}마디</option>`).join('');
@@ -2489,8 +2489,11 @@ async function mp3(btn, tracks, name) {
   catch (x) { console.warn(x); toast('MP3를 만들지 못했어요'); }
   btn.disabled = false; b.textContent = t;
 }
-$('#exWav').onclick = e => mp3(e.currentTarget, [{ inst: 'voice', notes: S.melody, vol: .9 }], '_선율.mp3');
-$('#mp3Quant').onclick = e => mp3(e.currentTarget, [{ inst: 'voice', notes: S.melody, vol: .9 }], '_선율.mp3'); // 4단계에서 박을 맞춘 선율만 바로(v49)
+// 선율만 MP3(수노 Upload Audio용) — 파일 이름에 지금 조를 붙여 조옮김 전후를 가린다(v50: 우리 노래_선율_사장조.mp3)
+const melMp3 = btn => mp3(btn, [{ inst: 'voice', notes: S.melody, vol: .9 }], `_선율_${KN().replace(/[\\/:*?"<>|\s()]/g, '')}.mp3`);
+$('#exWav').onclick = e => melMp3(e.currentTarget);
+$('#mp3Quant').onclick = e => melMp3(e.currentTarget); // 4단계에서 박을 맞춘 선율만 바로(v49)
+$('#mp3Key').onclick = e => melMp3(e.currentTarget); // 조옮김 칸: 옮긴 조로(v50)
 $('#exMp3All').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts().parts }, S.melody), '_노래와반주.mp3');
 $('#exMr').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts().parts }, null), '_반주MR.mp3');
 // 화면 악보(abcjs) → 따로 떼어 쓸 수 있는 SVG 글

@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=49">
+<link rel="stylesheet" href="app.css?v=50">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -239,8 +239,9 @@
         <label class="ctl inline"><span>곡 전체를</span><select id="rKey" aria-label="옮길 조"></select></label>
         <button type="button" class="btn ghost sm" data-oct="1">한 옥타브 ▲</button>
         <button type="button" class="btn ghost sm" data-oct="-1">한 옥타브 ▼</button>
+        <button type="button" class="btn sm" id="mp3Key" title="지금 조(옮긴 조)의 선율만 MP3로 — 파일 이름에 조가 붙어요"><b>🎵 이 조로 선율 MP3</b></button>
       </div>
-      <p class="hint">조를 옮기면 선율·연주 기록·자동 편곡이 함께 옮겨져요. 남학생 변성기를 생각해 너무 높은 음은 피해요.</p>
+      <p class="hint">조를 옮기면 선율·연주 기록·자동 편곡이 함께 옮겨져요. 남학생 변성기를 생각해 너무 높은 음은 피해요. 옮긴 뒤 <b>🎵 이 조로 선율 MP3</b>를 받아 수노 Upload Audio에 넣으면 그 조로 노래를 만들어요.</p>
     </div>
     <div class="card" id="barTools">
       <h2>작곡 기법 도구 <small>한 마디를 골라 다른 마디에 변형해 넣기</small></h2>
@@ -523,8 +524,8 @@
 <input type="file" id="openFile" accept=".json,application/json" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="lib/abcjs-basic-min.js?v=49"></script>
-<script src="lib/lame.min.js?v=49"></script>
-<script type="module" src="js/app.js?v=49"></script>
+<script src="lib/abcjs-basic-min.js?v=50"></script>
+<script src="lib/lame.min.js?v=50"></script>
+<script type="module" src="js/app.js?v=50"></script>
 </body>
 </html>
