@@ -219,6 +219,7 @@ main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:30px var(-
 .seg2 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.03)}
 .seg2.multi{background:none;padding:0;gap:6px}
 .vview{margin:14px 0 4px}
+.vlc{margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:14px}.vlc p{margin:0 0 6px}.vlc .ok{color:#2f7d4f;font-weight:650;margin:0}.vlc-l{display:flex;flex-wrap:wrap;gap:6px}.vlc-l button{padding:6px 10px;border-radius:999px;border:1px solid #f0c9a8;background:#fff7f0;font-size:13px}.vlc-l small{color:var(--mute);margin-left:4px}
 /* 터치(v42): 단추·선택 칸을 빨리 여러 번 눌러도 화면이 확대되지 않고 바로 반응 */
 button,select,label,input,summary,[data-ci]{touch-action:manipulation}
 .seg2.multi button{border:1px solid var(--line);background:#fff;border-radius:999px}
