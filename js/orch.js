@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=42';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=43';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -141,26 +141,41 @@ function drumPart(hits, a, b) {
 // 7화음은 셋이 맡으면 5음을 빼고(뿌리·3음·7음), 넷이면 모두 — 증6은 증6 음정(♭6·♯4)을 꼭 남긴다
 const vset = (pcs, n) => (pcs.length > 3 && n < 4 ? [pcs[0], pcs[1], pcs[3]] : pcs);
 // 성부 진행 비용: 가까운 음으로(공통음은 그대로) · 병행 5도·8도는 피한다
-function vlCost(prev, v) {
+//  ctx(3판부터): {pb, b} 앞·지금 베이스 — 맨 윗성부(와 맨 아랫성부)가 베이스와 병행 8도·5도로 움직이지 않게(이끎음을 베이스와 겹쳐 함께 해결하는 것도 여기서 걸린다)
+function vlCost(prev, v, ctx) {
   let c = v.reduce((a, p) => a + Math.min(...prev.map(q => Math.abs(p - q))), 0);
   if (prev.length === v.length) for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) {
     const a = pc(prev[j] - prev[i]), b = pc(v[j] - v[i]);
     if ((a === 7 && b === 7) || (a === 0 && b === 0)) { const di = v[i] - prev[i], dj = v[j] - prev[j]; if (di && dj && Math.sign(di) === Math.sign(dj)) c += 6; }
   }
+  if (ctx && ctx.pb != null && ctx.b !== ctx.pb) {
+    const db = ctx.b - ctx.pb;
+    [[prev[prev.length - 1], v[v.length - 1], 8], [prev[0], v[0], 3]].forEach(([p0, p1, w]) => {
+      const i0 = pc(p0 - ctx.pb), i1 = pc(p1 - ctx.b), dv = p1 - p0;
+      if (i0 === i1 && (i0 === 0 || i0 === 7) && dv && Math.sign(dv) === Math.sign(db)) c += w;
+    });
+  }
   return c;
 }
-function closeVoicing(pcs, prev, lo, hi, n = 3) { // 앞 화음에서 가장 적게 움직이는 밀집 화음(n음)
-  const P = vset(pcs, n), m = P.length; let best = null;
-  for (let inv = 0; inv < m; inv++) {
-    const ord = P.map((_, j) => P[(inv + j) % m]);
-    for (let base = lo; base <= hi - 7; base++) {
-      if (pc(base) !== ord[0]) continue;
-      const v = [base]; for (let k = 1; k < m; k++) { let q = v[k - 1] + 1; while (pc(q) !== ord[k]) q++; v.push(q); }
-      if (v[m - 1] > hi) continue;
-      const cost = prev ? vlCost(prev, v) : Math.abs(v[1] - (lo + hi) / 2);
-      if (!best || cost < best.cost) best = { v, cost };
+function closeVoicing(pcs, prev, lo, hi, n = 3, ctx = null) { // 앞 화음에서 가장 적게 움직이는 밀집 화음(n음)
+  const P = vset(pcs, n), m = P.length;
+  const search = L => {
+    let best = null;
+    for (let inv = 0; inv < m; inv++) {
+      const ord = P.map((_, j) => P[(inv + j) % m]);
+      for (let base = L; base <= hi - 7; base++) {
+        if (pc(base) !== ord[0]) continue;
+        const v = [base]; for (let k = 1; k < m; k++) { let q = v[k - 1] + 1; while (pc(q) !== ord[k]) q++; v.push(q); }
+        if (v[m - 1] > hi) continue;
+        const cost = prev ? vlCost(prev, v, ctx) : Math.abs(v[1] - (L + hi) / 2);
+        if (!best || cost < best.cost) best = { v, cost };
+      }
     }
-  }
+    return best;
+  };
+  let best = search(lo);
+  // 3판: 노래가 낮아 위가 막혀 베이스와 병행을 피할 자리가 없으면, 그 화음만 단3도 아래까지 내려 찾아본다
+  if (ctx && prev && best && best.cost > vlCost(prev, best.v, null)) { const b2 = search(lo - 3); if (b2 && b2.cost < best.cost) best = b2; }
   const v = best ? best.v : [lo, lo + 4, lo + 7];
   return n >= v.length ? v : n === 3 ? [v[0], v[v.length - 2], v[v.length - 1]] : n === 2 ? [v[0], v[v.length - 1]] : [v[v.length - 1]]; // 인원이 적으면 바깥 성부부터
 }
@@ -182,6 +197,9 @@ export function orchestrate(o) {
   // 베이스 위 화음음(기본 자리는 5음, 자리바꿈이면 뿌리)
   const up5 = (c, r) => { const t = chordTones(c, tonic), tg = c.b != null && pc(c.b) !== pc(c.r) ? t[0] : t[2]; return r + (pc(tg - r) || 7); };
   const lastS = chords.length ? chords[chords.length - 1].s : 0;
+  // 성부 진행 다듬기(3판부터): 화음을 쌓을 때 앞·지금 베이스(베이스기타 자리 E1~D♯2)를 함께 본다
+  const bassP = c => 28 + pc(bassOf(c, tonic) - 4);
+  const vctx = c => { if (!o.vl) return null; const i = chords.indexOf(c); return { pb: i > 0 ? bassP(chords[i - 1]) : null, b: bassP(c) }; };
   const rockish = genre === 'rock' || genre === 'pop' || mood === 'power';
   const soft = genre === 'ballad' || genre === 'acoustic' || mood === 'calm';
   const electric = !soft && genre !== 'acoustic';
@@ -376,7 +394,7 @@ export function orchestrate(o) {
     const info = ENS.uke, ns = []; let prev = null;
     const strum = { pop: [0, 4, 6, 10, 12], acoustic: [0, 4, 6, 10, 12], ballad: [0, 8], rock: [0, 2, 4, 6, 8, 10, 12, 14], dance: [2, 6, 10, 14], hiphop: [0, 6, 10] }[genre] || [0, 4, 8, 12];
     chords.forEach(c => {
-      const v = closeVoicing(chordTones(c, tonic), prev, 60, 76); prev = v;
+      const v = closeVoicing(chordTones(c, tonic), prev, 60, 76, 3, vctx(c)); prev = v;
       const k = c.s === lastS ? 'end' : kindAt(c.s);
       if (!is44()) { const pk = k === 'end' || k === 'intro' ? null : k === 'verse' && mainK === 'chorus' && !soft ? 'beats' : ({ ballad: 'groups', hiphop: 'groups', dance: 'off', rock: 'eighths' }[genre] || 'strum'); (pk ? posIn(c, barPos(pk)) : [[0, c.d]]).forEach(([u, d]) => ns.push({ p: v[0], s: c.s + u, d, chord: v })); return; }
       const st = k === 'end' || k === 'intro' ? [0] : k === 'verse' && mainK === 'chorus' && !soft ? [0, 4, 8, 12] : strum;
@@ -404,7 +422,7 @@ export function orchestrate(o) {
       const rhPat = { pop: [[0, 8], [8, 8]], rock: [[0, 4], [4, 4], [8, 4], [12, 4]], acoustic: [[0, 8], [8, 8]], ballad: 'broken', dance: [[2, 2], [6, 2], [10, 2], [14, 2]], hiphop: [[0, 16]] }[genre] || [[0, 8], [8, 8]];
       chords.forEach(c => {
         const mTop = melAt(c.s), hiR = mTop != null ? Math.max(67, Math.min(79, mTop - 1)) : 79; // 오른손 화음은 노래 아래로
-        const t = chordTones(c, tonic), v = closeVoicing(t, prev, 55, hiR, 3); prev = v;
+        const t = chordTones(c, tonic), v = closeVoicing(t, prev, 55, hiR, 3, vctx(c)); prev = v;
         const root = fit(bassOf(c, tonic), 40, 52), last = c.s === lastS, intro = kindAt(c.s) === 'intro';
         if (is44() && !last && !intro && ['pop', 'acoustic', 'ballad', 'orch'].includes(genre)) { // 피아노다운 짜임(v21)
           const k = kindAt(c.s), main = k === mainK, slow = genre === 'ballad' || genre === 'orch' || soft;
@@ -438,7 +456,7 @@ export function orchestrate(o) {
     } else {
       let prev = null;
       chords.forEach(c => {
-        const v = closeVoicing(chordTones(c, tonic), prev, 62, 81, n); prev = n >= 3 ? v : prev;
+        const v = closeVoicing(chordTones(c, tonic), prev, 62, 81, n, vctx(c)); prev = n >= 3 ? v : prev;
         const pat = c.s === lastS || kindAt(c.s) === 'intro' || soft ? [[0, c.d]] : H2(c);
         pat.forEach(([u, d]) => ns.push({ p: v[0], s: c.s + u, d, chord: v.length > 1 ? v : undefined }));
       });
@@ -508,7 +526,7 @@ export function orchestrate(o) {
     const ns = []; let prev = null;
     chords.forEach(c => {
       const k = c.s === lastS ? 'end' : kindAt(c.s); if (!when(k)) return;
-      const v = closeVoicing(chordTones(c, tonic), prev, range[0], range[1], Math.max(1, n)); prev = v.length >= 3 ? v : prev;
+      const v = closeVoicing(chordTones(c, tonic), prev, range[0], range[1], Math.max(1, n), vctx(c)); prev = v.length >= 3 ? v : prev;
       ns.push({ p: v[v.length - 1], s: c.s, d: c.d, chord: v.length > 1 ? v : undefined });
     });
     return ns;
@@ -540,7 +558,7 @@ export function orchestrate(o) {
   if (ens.violin2 > 0) {
     const info = ENS.violin2, n = Math.min(ens.violin2, info.divisi), ns = []; let prev = null;
     chords.forEach(c => {
-      const k = c.s === lastS ? 'end' : kindAt(c.s), v = closeVoicing(chordTones(c, tonic), prev, 60, 76, 3); prev = v;
+      const k = c.s === lastS ? 'end' : kindAt(c.s), v = closeVoicing(chordTones(c, tonic), prev, 60, 76, 3, vctx(c)); prev = v;
       if (k === 'verse') { if (!is44()) posIn(c, barPos('beats')).forEach(([u, d], i) => ns.push({ p: v[[0, 1, 2, 1][i % 4]], s: c.s + u, d: Math.min(d, 4) })); else for (let u = 0, i = 0; u < c.d; u += 4, i++) ns.push({ p: v[[0, 1, 2, 1][i % 4]], s: c.s + u, d: 4 }); }
       else { const top = n > 1 ? [v[1], v[2]] : [v[1]]; ns.push({ p: top[top.length - 1], s: c.s, d: c.d, chord: top.length > 1 ? top : undefined }); }
     });
