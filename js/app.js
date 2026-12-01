@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=44';
-import * as SND from './sound.js?v=44';
-import * as MIDI from './midi.js?v=44';
-import * as SC from './score.js?v=44';
-import * as HUM from './hum.js?v=44';
+import * as C from './core.js?v=45';
+import * as SND from './sound.js?v=45';
+import * as MIDI from './midi.js?v=45';
+import * as SC from './score.js?v=45';
+import * as HUM from './hum.js?v=45';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=44';
-import * as PLUS from './plus.js?v=44';
-import * as ORCH from './orch.js?v=44';
-import * as CAM from './cam.js?v=44';
-import * as A2S from './a2s.js?v=44';
-import * as A2Q from './a2q.js?v=44';
-import * as MXL from './mxl.js?v=44';
+import { createEditor, activeEditor } from './editor.js?v=45';
+import * as PLUS from './plus.js?v=45';
+import * as ORCH from './orch.js?v=45';
+import * as CAM from './cam.js?v=45';
+import * as A2S from './a2s.js?v=45';
+import * as A2Q from './a2q.js?v=45';
+import * as MXL from './mxl.js?v=45';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2308,6 +2308,19 @@ function vlFind(voices, chords) {
       const top = A.length - 1; if (C.pc(A[top]) === lt && B[top] - A[top] !== 1) out.push({ s: nx.s, bar: C.barOf(nx.s), kind: '이끎음 해결', who: '키보드 윗성부', v0: kr.i, v1: kr.i, a: [A[top], B[top]], ch: c.name });
     }
   }
+  // v45: 노래와 키보드 오른손이 반음(단2도·단9도 — 반주 음이 노래 바로 반음 아래)으로 한 박 넘게 부딪치는 곳
+  if (kr && chords && chords.length) {
+    const M = pitched[0].v.notes.filter(n => n.p != null && n.d > 0), seen = new Set();
+    kr.v.notes.forEach(r => {
+      if (r.p == null || !(r.d > 0)) return; const ps = r.chord || [r.p];
+      M.forEach(m => {
+        if (Math.min(m.s + m.d, r.s + r.d) - Math.max(m.s, r.s) < 4) return;
+        const q = ps.find(p => p < m.p && C.pc(m.p - p) === 1), k = m.s + ':' + m.p; if (q == null || seen.has(k)) return; seen.add(k);
+        const t = Math.max(m.s, r.s), c = chords.filter(c => c.s <= t).pop();
+        out.push({ s: t, bar: C.barOf(t), kind: '노래와 반음', who: '키보드', v0: pitched[0].i, v1: kr.i, a: [m.p, q], ch: c ? c.name : '', cl: 1 });
+      });
+    });
+  }
   return out.sort((x, y) => x.s - y.s);
 }
 function vlcUI() {
@@ -2316,12 +2329,14 @@ function vlcUI() {
   if (!el) { el = document.createElement('div'); el.id = 'vlcList'; el.className = 'vlc'; box.after(el); }
   const fv = fullVoices(S.melody), list = vlFind(fv.voices, fv.chords), nm = p => C.solName(p, C.keyAtS(0, S.key));
   const beat = s => { const b = C.barOf(s), u = s - C.barStart(b), bi = C.beatStarts().filter(x => x <= u).length; return b < 0 ? '전주' : `${b + 1}마디 ${bi}박`; };
-  const par = list.filter(x => !x.ch), res = list.filter(x => x.ch);
-  const item = x => x.ch ? `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${esc(x.ch)} ${x.kind} <small>${x.who} ${nm(x.a[0])}→${nm(x.a[1])}</small></button>`
+  const par = list.filter(x => !x.ch && !x.cl), res = list.filter(x => x.ch && !x.cl), cl = list.filter(x => x.cl);
+  const item = x => x.cl ? `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${esc(x.ch)} ${x.kind} <small>노래 ${nm(x.a[0])} / 키보드 ${nm(x.a[1])}</small></button>`
+    : x.ch ? `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${esc(x.ch)} ${x.kind} <small>${x.who} ${nm(x.a[0])}→${nm(x.a[1])}</small></button>`
     : `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${x.who}–${esc(x.bn.replace(/\s*\(.*\)$/, ''))} 병행 ${x.kind} <small>${nm(x.a[0])}→${nm(x.a[1])} / ${nm(x.b[0])}→${nm(x.b[1])}</small></button>`;
-  el.innerHTML = !fv.parts.length ? '<p>편곡을 고르면 노래와 베이스의 진행을 살펴볼 수 있어요.</p>' : !list.length ? '<p class="ok">✓ 병행 8도·5도(노래↔베이스, 키보드 윗성부↔베이스)도, 딸림7화음 해결 문제(키보드)도 없어요.</p>'
+  el.innerHTML = !fv.parts.length ? '<p>편곡을 고르면 노래와 베이스의 진행을 살펴볼 수 있어요.</p>' : !list.length ? '<p class="ok">✓ 병행 8도·5도(노래↔베이스, 키보드 윗성부↔베이스)도, 딸림7화음 해결 문제도, 노래와 반음으로 부딪치는 곳(키보드)도 없어요.</p>'
     : (par.length ? `<p><b>병행 ${par.length}곳</b> — 두 성부가 같은 방향으로 완전 8도(또는 5도)를 이어 가면 소리가 한 줄처럼 들려요. 베이스를 3음(자리바꿈)이나 반대 방향으로 바꿔 보세요.</p><div class="vlc-l">${par.slice(0, 24).map(item).join('')}</div>` : '<p class="ok">✓ 병행 8도·5도는 없어요.</p>')
     + (res.length ? `<p style="margin-top:8px"><b>해결 ${res.length}곳</b> — 딸림7화음(V7)이 으뜸화음으로 갈 때 7음은 2도 아래로, 맨 위의 이끎음은 반음 위 으뜸음으로 가면 끝맺음이 또렷해요.</p><div class="vlc-l">${res.slice(0, 16).map(item).join('')}</div>` : '')
+    + (cl.length ? `<p style="margin-top:8px"><b>부딪침 ${cl.length}곳</b> — 반주 음이 노래 바로 반음 아래(단2도·단9도)에서 한 박 넘게 울리면 거칠게 들려요. 7화음이면 7음을 빼고(예: Cmaj7 → C), 노래가 걸림음(예: G7에 도)이면 3음 대신 노래 음으로(sus4) 쌓아 보세요.</p><div class="vlc-l">${cl.slice(0, 16).map(item).join('')}</div>` : '')
     + '<p style="margin:8px 0 0;color:var(--mute);font-size:13px">누르면 그 마디를 골라 줘요 · 악보를 고칠 때마다 다시 살펴요.</p>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('#vlcList [data-vb]'); if (!b) return; ed8.mark(+b.dataset.v0, +b.dataset.v1, +b.dataset.vb); });
@@ -2688,6 +2703,16 @@ fillSetup();
 MIDI.connectMidi();
 window.addEventListener('resize', () => { drawStep(); kbFit(); });
 window.addEventListener('beforeprint', () => { if (document.body.classList.contains('ls-printing')) return; if (U.step !== 8) go(8); }); // 악보 인쇄(총보·파트보)는 그 자리에서
+// v45: 4판(v44)으로 만든 편곡 — 노래가 낮은 자리에서 키보드 오른손이 엉뚱한 화음(G·B·D)을 치던 것을 고친 엔진으로 다시 쌓는다(코드는 그대로)
+//  오른손에 그 자리 코드에 없는 음이 있는 편곡만(학생이 손댄 다른 편곡은 그대로)
+(() => {
+  try {
+    syncMeter(); C.METER.pickup = S.pickup || 0; const T = (C.KEYS[S.key] || C.KEYS.C).tonic; let n = 0;
+    const off = x => (x.parts || []).some(p => p.id === 'kbdR' && (p.notes || []).some(m => { const c = (x.chords || []).filter(c => c.s <= m.s).pop(); if (!c || m.p == null) return false; const ok = [...C.chordTones(c, T), C.bassOf(c, T)]; return (m.chord || [m.p]).some(q => !ok.includes(C.pc(q))); }));
+    S.arr.versions.forEach(x => { if (x.source === 'auto' && x.settings && x.settings.eng === 4 && off(x)) { rebuildParts(x, S.melody); n++; } });
+    if (n) save();
+  } catch (e) { }
+})();
 (async () => {
   if (location.hash.startsWith('#s=') && await viewer(location.hash.slice(3))) { $('#pager').hidden = true; $('#steps').hidden = true; return; }
   go(U.step);
