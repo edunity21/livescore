@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=42';
-import * as SND from './sound.js?v=42';
-import * as MIDI from './midi.js?v=42';
-import * as SC from './score.js?v=42';
-import * as HUM from './hum.js?v=42';
+import * as C from './core.js?v=43';
+import * as SND from './sound.js?v=43';
+import * as MIDI from './midi.js?v=43';
+import * as SC from './score.js?v=43';
+import * as HUM from './hum.js?v=43';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=42';
-import * as PLUS from './plus.js?v=42';
-import * as ORCH from './orch.js?v=42';
-import * as CAM from './cam.js?v=42';
-import * as A2S from './a2s.js?v=42';
-import * as A2Q from './a2q.js?v=42';
-import * as MXL from './mxl.js?v=42';
+import { createEditor, activeEditor } from './editor.js?v=43';
+import * as PLUS from './plus.js?v=43';
+import * as ORCH from './orch.js?v=43';
+import * as CAM from './cam.js?v=43';
+import * as A2S from './a2s.js?v=43';
+import * as A2Q from './a2q.js?v=43';
+import * as MXL from './mxl.js?v=43';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2241,7 +2241,7 @@ const ed8 = createEditor($('#ed8'), {
   model: () => { const fv = fullVoices(S.melody); return { title: S.title || '우리 노래', sub: '', header: scoreHeader(fv), tempo: S.tempo, key: S.key, minor: !!S.minor, keys: S.keys || [], bars: scoreBars(), perLine: LB() === 3 ? 3 : 4, showTitle: true, voices: fv.voices, intro: fv.intro, sections: fv.sections, start: scoreStart(fv) }; },
   keyMap: keyMapApi, // 조표 도구(전조·변조)
   meterMap: meterMapApi, // 박자표 도구(변박자)
-  onChange: () => { save(); $('#scoreInfo').textContent = info8(); },
+  onChange: () => { save(); $('#scoreInfo').textContent = info8(); if (S.vlc) vlcUI(); },
   // 타이프 인 스코어: 내 선율에 글자를 바로 — 2단계 노랫말 줄과 5단계 글자 붙임이 함께 바뀐다
   lyric: { get: (v, n) => { const m = C.lyricFlow(S.melody, S.lyrics).map.get(n.id); return !m ? '' : m.kind === 'ext' ? '_' : m.text || ''; }, set: (v, n, t) => C.setNoteLyric(S.melody, S.lyrics, n.id, t), hyphen: false },
   state: { get: () => S.lyrics, set: x => { S.lyrics = x; } },
@@ -2264,9 +2264,49 @@ const scoreStart = fv => (fv.intro ? -fv.intro * C.BAR : -(S.pickup || 0));
 function anaCtl() {
   const box = $('#etAna8'); if (!box) return;
   const v = chosen(); box.hidden = !v;
-  box.innerHTML = `<span class="et-l">화성 분석</span><button type="button" data-ana aria-pressed="${!!S.ana}" title="베이스 보표 아래에 로마 숫자로 화음의 기능을 적어요 — V6/5/V(부속 딸림) · ♭VI(빌려온 화음) · N6 · Ger+6 · 조가 바뀌는 곳에는 조 이름">${S.ana ? '로마 숫자 숨기기' : '로마 숫자 보기'}</button>`;
+  box.innerHTML = `<span class="et-l">화성 분석</span><button type="button" data-ana aria-pressed="${!!S.ana}" title="베이스 보표 아래에 로마 숫자로 화음의 기능을 적어요 — V6/5/V(부속 딸림) · ♭VI(빌려온 화음) · N6 · Ger+6 · 조가 바뀌는 곳에는 조 이름">${S.ana ? '로마 숫자 숨기기' : '로마 숫자 보기'}</button><button type="button" data-vlc aria-pressed="${!!S.vlc}" title="노래와 베이스, 키보드 윗성부와 베이스가 같은 방향으로 완전 8도·완전 5도를 이어 가는 곳(병행 8도·5도)을 찾아요">${S.vlc ? '성부 진행 검사 닫기' : '성부 진행 검사'}</button>`;
+  vlcUI();
 }
-$('#etAna8').addEventListener('click', e => { if (!e.target.closest('[data-ana]')) return; S.ana = !S.ana; save(); ed8.render(); anaCtl(); toast(S.ana ? '총보 맨 아래 보표 밑에 화성 분석(로마 숫자)을 적었어요' : '화성 분석을 숨겼어요'); });
+$('#etAna8').addEventListener('click', e => {
+  if (e.target.closest('[data-vlc]')) { S.vlc = !S.vlc; save(); anaCtl(); return; }
+  if (!e.target.closest('[data-ana]')) return; S.ana = !S.ana; save(); ed8.render(); anaCtl(); toast(S.ana ? '총보 맨 아래 보표 밑에 화성 분석(로마 숫자)을 적었어요' : '화성 분석을 숨겼어요');
+});
+// ── 성부 진행 검사(v43): 바깥 성부(노래↔베이스)와 키보드 윗성부↔베이스의 병행 8도·5도 — 화성학 수업의 '금지 진행'을 악보에서 찾아 준다 ──
+function vlFind(voices) {
+  const pitched = voices.map((v, i) => ({ v, i })).filter(x => !x.v.drum && x.v.notes && x.v.notes.some(n => n.p != null));
+  if (pitched.length < 2) return [];
+  const med = x => { const ps = x.v.notes.filter(n => n.p != null).map(n => n.chord ? Math.min(...n.chord) : n.p).sort((a, b) => a - b); return ps[ps.length >> 1]; };
+  const others = pitched.slice(1), bass = others.reduce((a, b) => (med(b) < med(a) ? b : a), others[0]);
+  const line = (v, top) => v.notes.filter(n => n.p != null && n.d > 0).map(n => ({ s: n.s, e: n.s + n.d, p: n.chord && n.chord.length ? (top ? Math.max(...n.chord) : Math.min(...n.chord)) : n.p })).sort((a, b) => a.s - b.s);
+  const at = (ln, t) => { let r = null; for (const n of ln) { if (n.s > t) break; if (t < n.e) r = n; } return r; };
+  const pairs = [[pitched[0], '노래']];
+  const kr = pitched.find(x => x !== bass && x.v.group === 'kbd' && x.i !== pitched[0].i);
+  if (kr) pairs.push([kr, '키보드 윗성부']);
+  const B = line(bass.v, false), out = [];
+  pairs.forEach(([up, nm]) => {
+    const A = line(up.v, true), ts = [...new Set([...A.map(n => n.s), ...B.map(n => n.s)])].sort((x, y) => x - y);
+    let prev = null;
+    ts.forEach(t => {
+      const a = at(A, t), b = at(B, t); if (!a || !b) { prev = null; return; }
+      if (a.s === t && b.s === t && prev && prev.a !== a && prev.b !== b && a.p > b.p && prev.a.p > prev.b.p) {
+        const i0 = C.pc(prev.a.p - prev.b.p), i1 = C.pc(a.p - b.p), da = a.p - prev.a.p, db = b.p - prev.b.p;
+        if (i0 === i1 && (i0 === 0 || i0 === 7) && da && db && Math.sign(da) === Math.sign(db)) out.push({ s: t, bar: C.barOf(t), kind: i0 ? '5도' : '8도', who: nm, v0: up.i, v1: bass.i, bn: bass.v.name || '베이스', a: [prev.a.p, a.p], b: [prev.b.p, b.p] });
+      }
+      prev = { a, b };
+    });
+  });
+  return out.sort((x, y) => x.s - y.s);
+}
+function vlcUI() {
+  const box = $('#etAna8'); if (!box) return;
+  let el = $('#vlcList'); if (!S.vlc) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'vlcList'; el.className = 'vlc'; box.after(el); }
+  const fv = fullVoices(S.melody), list = vlFind(fv.voices), nm = p => C.solName(p, C.keyAtS(0, S.key));
+  const beat = s => { const b = C.barOf(s), u = s - C.barStart(b), bi = C.beatStarts().filter(x => x <= u).length; return b < 0 ? '전주' : `${b + 1}마디 ${bi}박`; };
+  el.innerHTML = !fv.parts.length ? '<p>편곡을 고르면 노래와 베이스의 진행을 살펴볼 수 있어요.</p>' : !list.length ? '<p class="ok">✓ 노래↔베이스, 키보드 윗성부↔베이스에 병행 8도·5도가 없어요.</p>'
+    : `<p><b>병행 ${list.length}곳</b> — 두 성부가 같은 방향으로 완전 8도(또는 5도)를 이어 가면 소리가 한 줄처럼 들려요. 누르면 그 마디를 골라 줘요. 베이스를 3음(자리바꿈)이나 반대 방향으로 바꿔 보세요.</p><div class="vlc-l">${list.slice(0, 24).map(x => `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${x.who}–${esc(x.bn.replace(/\s*\(.*\)$/, ''))} 병행 ${x.kind} <small>${nm(x.a[0])}→${nm(x.a[1])} / ${nm(x.b[0])}→${nm(x.b[1])}</small></button>`).join('')}</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('#vlcList [data-vb]'); if (!b) return; ed8.mark(+b.dataset.v0, +b.dataset.v1, +b.dataset.vb); });
 function exportParts() {
   const fv = fullVoices(S.melody), { parts, chords } = fv;
   const flow = C.lyricFlow(S.melody, S.lyrics);
