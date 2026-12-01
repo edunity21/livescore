@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=45';
-import * as SND from './sound.js?v=45';
-import * as MIDI from './midi.js?v=45';
-import * as SC from './score.js?v=45';
-import * as HUM from './hum.js?v=45';
+import * as C from './core.js?v=46';
+import * as SND from './sound.js?v=46';
+import * as MIDI from './midi.js?v=46';
+import * as SC from './score.js?v=46';
+import * as HUM from './hum.js?v=46';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=45';
-import * as PLUS from './plus.js?v=45';
-import * as ORCH from './orch.js?v=45';
-import * as CAM from './cam.js?v=45';
-import * as A2S from './a2s.js?v=45';
-import * as A2Q from './a2q.js?v=45';
-import * as MXL from './mxl.js?v=45';
+import { createEditor, activeEditor } from './editor.js?v=46';
+import * as PLUS from './plus.js?v=46';
+import * as ORCH from './orch.js?v=46';
+import * as CAM from './cam.js?v=46';
+import * as A2S from './a2s.js?v=46';
+import * as A2Q from './a2q.js?v=46';
+import * as MXL from './mxl.js?v=46';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,9 +46,10 @@ function migrate(x) { // 예전 프로젝트: 악기 고르기 → 편성(인원
   if (!(x.sunoLink && sunoLinkOk(x.sunoLink.url))) delete x.sunoLink; // 수노 곡 링크(v40)는 suno.com 주소만
   x.title = String(x.title ?? '').slice(0, 60); x.group = String(x.group ?? '').slice(0, 60);
   x.tempo = Math.max(40, Math.min(200, Math.round(num(x.tempo, 92))));
-  x.lyrics = (Array.isArray(x.lyrics) ? x.lyrics : []).filter(l => l && typeof l === 'object').map(l => ({ ...l, text: String(l.text ?? '').slice(0, 40), chorus: !!l.chorus }));
+  x.lyrics = (Array.isArray(x.lyrics) ? x.lyrics : []).filter(l => l && typeof l === 'object').map(l => ({ ...l, text: C.fixHangul(String(l.text ?? '')).slice(0, 40), chorus: !!l.chorus })); // 갈라진 자모('ㅎㅏㄴ')는 '한'으로(v46)
   if (!x.lyrics.length) x.lyrics = B.lyrics;
-  x.melody = (Array.isArray(x.melody) ? x.melody : []).filter(n => n && Number.isFinite(+n.s) && +n.s >= 0 && Number.isFinite(+n.d) && +n.d > 0 && (n.p == null || (Number.isFinite(+n.p) && n.p >= 0 && n.p <= 127)))
+  const pk0 = Math.max(0, num(x.pickup, 0)); // 못갖춘마디 음(여린내기)은 0보다 앞(-pickup부터)에 놓인다 — 다시 열 때 지워지지 않게(v46)
+  x.melody = (Array.isArray(x.melody) ? x.melody : []).filter(n => n && Number.isFinite(+n.s) && +n.s >= -pk0 && Number.isFinite(+n.d) && +n.d > 0 && (n.p == null || (Number.isFinite(+n.p) && n.p >= 0 && n.p <= 127)))
     .map((n, i) => ({ ...n, s: +n.s, d: +n.d, p: n.p == null ? null : +n.p, id: n.id || C.uid() }));
   if (!x.arr || typeof x.arr !== 'object') x.arr = B.arr;
   x.arr.settings = { ...B.arr.settings, ...(x.arr.settings && typeof x.arr.settings === 'object' ? x.arr.settings : {}) };
@@ -183,11 +184,14 @@ function drawRoll(cv, o) {
   const H = +cv.dataset.h;
   const z = o.zoom || 1;
   const per = o.bars > 16 ? (window.innerWidth < 700 ? 72 : 96) : (wrap.clientWidth - 40) / o.bars;
-  const need = o.bars > 16 || z > 1 ? Math.ceil(o.bars * per * z + 40) : 0;
+  // 캔버스 한 변은 브라우저 한도(약 32,767px)를 넘으면 통째로 하얗게 된다 — 긴 곡·크게 보기에서도 넘지 않게(v46)
+  const MAXC = 32000;
+  const need = Math.min(MAXC, o.bars > 16 || z > 1 ? Math.ceil(o.bars * per * z + 40) : 0);
   if (need > wrap.clientWidth) cv.style.width = need + 'px'; else cv.style.width = '';
   const W = Math.max(280, need > wrap.clientWidth ? need : cv.clientWidth);
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px'; }
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const d = Math.min(dpr, MAXC / W), cw = Math.round(W * d);
+  if (cv.width !== cw) { cv.width = cw; cv.height = Math.round(H * d); cv.style.height = H + 'px'; }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
   const PK = o.from == null ? (S.pickup || 0) : 0, P0 = PK ? C.BAR : 0; // 못갖춘마디: 1마디 앞 마디를 통째로 보이고, 여린내기 자리는 금빛(v39)
   const from = o.from != null ? o.from * C.BAR : -P0, bars = o.bars, U16 = bars * C.BAR + P0;
   const all = o.layers.flatMap(l => l.notes).filter(n => n && n.p != null);
@@ -487,12 +491,18 @@ $('#lyricRows').addEventListener('input', e => {
   const r = e.target.closest('.lrow'); if (!r || !e.target.classList.contains('lt')) return;
   S.lyrics[+r.dataset.i].text = e.target.value; save(); sylView();
 });
+// 칸을 떠날 때 갈라진 자모(맥에서 복사한 가사·입력이 끊긴 'ㅎㅏㄴ')를 한 음절로(v46)
+$('#lyricRows').addEventListener('change', e => {
+  const r = e.target.closest('.lrow'); if (!r || !e.target.classList.contains('lt')) return;
+  const v = C.fixHangul(e.target.value).slice(0, 40); if (v === e.target.value) return;
+  e.target.value = v; S.lyrics[+r.dataset.i].text = v; save(); sylView();
+});
 $('#lyricRows').addEventListener('click', e => {
   const r = e.target.closest('.lrow'); if (!r) return; const i = +r.dataset.i;
   if (e.target.classList.contains('ch')) { S.lyrics[i].chorus = !S.lyrics[i].chorus; save(); r2(); }
   if (e.target.classList.contains('del')) { S.lyrics.splice(i, 1); save(); r2(); }
 });
-$('#addLine').onclick = () => { if (S.lyrics.length >= MAX_LINES) return toast(`최대 ${MAX_LINES}줄(${MAX_LINES * 2}마디)까지 쓸 수 있어요`); S.lyrics.push({ text: '', chorus: false }); save(); r2(); $$('#lyricRows .lt').pop().focus(); };
+$('#addLine').onclick = () => { if (S.lyrics.length >= maxLines()) return toast(`최대 ${maxLines()}줄(${maxLines() * LB()}마디)까지 쓸 수 있어요`); S.lyrics.push({ text: '', chorus: false }); save(); r2(); $$('#lyricRows .lt').pop().focus(); };
 // 가사 통째로 붙여 넣기(v37): 수노 가사처럼 [Verse]·[Chorus]·(간주) 표시 줄은 빼고 후렴은 후렴 줄로, 그림 글자(이모지)는 빼고, 긴 줄은 낱말 사이에서 나눈다
 // 한 줄(2마디)에 너무 긴 줄 → 가운데에 가까운 띄어쓰기에서 반으로(16음절·40자 넘으면)
 function cutLong(t) {
@@ -504,7 +514,7 @@ function cutLong(t) {
 }
 function cleanLyricPaste(txt) {
   const out = []; let chorus = false, tags = 0, split = 0;
-  txt.split(/\r?\n/).forEach(raw => {
+  C.fixHangul(txt).split(/\r?\n/).forEach(raw => {
     let t = raw.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/\s+/g, ' ').trim();
     const tag = t.match(/^[\[(（【]\s*([^\])）】]*)[\])）】]$/);
     if (tag) { tags++; chorus = /chorus|후렴|refrain|hook|훅/i.test(tag[1]); return; }
@@ -526,15 +536,14 @@ $('#lyricRows').addEventListener('paste', e => {
   let add, at;
   if (before.trim() && !after.trim()) { add = rows.slice(); at = i + 1; } // 글이 있는 줄 끝에서 붙이면 그 줄은 두고 다음 줄부터
   else { S.lyrics[i].text = (before + rows[0].text).slice(0, 40); S.lyrics[i].chorus = rows[0].chorus || S.lyrics[i].chorus; add = rows.slice(1); if (after.trim()) add.push({ text: after.trim(), chorus: false }); at = i + 1; }
-  const room = MAX_LINES - S.lyrics.length;
-  // 바로 뒤의 빈 줄은 붙여 넣은 줄로 채운다
+    // 바로 뒤의 빈 줄은 붙여 넣은 줄로 채운다
   let j = at;
   while (add.length && j < S.lyrics.length && !S.lyrics[j].text.trim()) { const r = add.shift(); S.lyrics[j].text = r.text; S.lyrics[j].chorus = r.chorus; j++; }
-  const put = add.slice(0, Math.max(0, MAX_LINES - S.lyrics.length));
+  const put = add.slice(0, Math.max(0, maxLines() - S.lyrics.length));
   S.lyrics.splice(j, 0, ...put);
   save(); r2();
   const cut = add.length - put.length;
-  toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${MAX_LINES}줄까지만` : ''}`);
+  toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${maxLines()}줄(${MAX_BARS}마디)까지만` : ''}`);
 });
 function sylView() {
   let tot = 0;
@@ -550,7 +559,7 @@ function sylView() {
   const bars = S.lyrics.length * LB();
   if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.`;
   if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}`;
-  $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span><small>${C.meterLabel(C.METER.key)} · 최대 ${MAX_LINES}줄 · ${MAX_LINES * LB()}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
+  $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span><small>${C.meterLabel(C.METER.key)} · 최대 ${maxLines()}줄 · ${MAX_BARS}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
   $('#toS3').onclick = () => go(3);
 }
 
@@ -590,6 +599,7 @@ $('#meterSel').onchange = e => {
 // 가사 한 줄 마디 수: 3마디 프레이즈(3박 계열 가곡) 같은 곡
 $('#lineSel').onchange = e => {
   const to = +e.target.value, from = C.METER.lineBars; if (to === from) return;
+  if (S.lyrics.length * to > MAX_BARS) { e.target.value = from; return toast(`가사 ${S.lyrics.length}줄 × ${to}마디는 ${MAX_BARS}마디를 넘어요 — 줄을 ${Math.floor(MAX_BARS / to)}개 이하로 줄인 뒤 바꿔요`); }
   const apply = () => {
     if (to === C.METERS[S.meter || '4/4'].line) delete S.lineBars; else S.lineBars = to;
     syncMeter(); if (S.arr.versions.length) { S.arr.versions = []; S.arr.chosen = null; }
@@ -607,7 +617,23 @@ $('#keySel').onchange = e => {
   if (!sh) { refresh(); return; } // 딴이름한소리조(올림바 ↔ 내림사): 조표만
   ask(`선율도 ${KN(to)}으로 옮길까요? (${sh > 0 ? '반음 ' + sh + '개 위로' : '반음 ' + -sh + '개 아래로'}) 옮기지 않으면 조표만 바뀌어요.`, () => { transposeAll(sh, old); toast(`곡 전체를 ${KN(to)}으로 옮겼어요`); }, '함께 옮기기');
 };
-const MAX_LINES = 50;
+// 곡 길이 한도(v46): 가사 한 줄 마디 수와 상관없이 200마디 — 예전에는 50줄(4/4 100마디)
+const MAX_BARS = 200;
+const maxLines = () => Math.floor(MAX_BARS / LB());
+const maxUnits = () => C.barStart(MAX_BARS);
+// 곡을 u칸(16분음표 자리)까지 늘린다 — 모자란 만큼 가사 빈 줄(비워 두면 반주 마디)을 더하고, 더한 줄 수를 돌려준다
+function growTo(u) {
+  const need = Math.min(MAX_BARS, C.barOf(Math.max(1, u) - 1) + 1); let n = 0;
+  while (S.lyrics.length * LB() < need && S.lyrics.length < maxLines()) { S.lyrics.push({ text: '', chorus: false }); n++; }
+  return n;
+}
+// 메트로놈을 조금씩 앞질러 예약한다(v46) — 녹음이 곡 끝에서 멈추지 않고 멈춤을 누를 때까지 이어지게
+function feedClicks(r, upto, vol) {
+  const c = SND.audio();
+  while (r.ci < r.clicks.length && r.clicks[r.ci].t < upto) { const k = r.clicks[r.ci++]; if (!k.pre && !r.metro) continue; SND.voice(c, r.bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : vol); }
+}
+// 녹음하는 동안 피아노 롤이 따라 늘어난다(지금 마디 + 1마디)
+const liveBars = play => Math.min(MAX_BARS, Math.max(totalBars(), C.barOf(Math.max(0, play)) + 2));
 const fromBar = () => Math.max(0, Math.min(U.recFrom || 0, totalBars() - LB()));
 // 박자 고르기: 홑박자 · 겹박자 · 혼합박자
 // 조성 고르기: 장조 13개 + 나란한 단조 13개(같은 조표)
@@ -624,6 +650,7 @@ function fillMeter() {
 }
 function fillPick() { const sel = $('#pickSel'); sel.innerHTML = Object.keys(C.PICKUPS).map(Number).sort((a, b) => a - b).map(u => `<option value="${u}">${u ? `못갖춘마디 · ${C.PICKUPS[u]} — ${C.pickupWhere(u)}` : '갖춘마디 (1박부터)'}</option>`).join(''); }
 function fillFrom() {
+  if ($('#barsNow')) { $('#barsNow').textContent = `${totalBars()}마디 · 최대 ${MAX_BARS}`; $('#addBars').textContent = `＋ ${LB()}마디`; $('#addBars').disabled = totalBars() >= MAX_BARS; }
   const sel = $('#recFrom'), lines = Math.ceil(totalBars() / LB());
   sel.innerHTML = Array.from({ length: lines }, (_, i) => `<option value="${i * LB()}">${i + 1}줄 (${i * LB() + 1}마디)부터</option>`).join('');
   sel.value = String(fromBar());
@@ -636,6 +663,13 @@ document.addEventListener('click', e => {
   $$('.zoom-v').forEach(x => { x.textContent = Math.round(U.zoom * 100) + '%'; });
   drawStep();
 });
+// 곡 늘리기(v46): 가사 빈 줄(한 줄 = LB마디)을 더한다 — 녹음·흥얼거림은 곡 끝을 넘겨도 저절로 늘어나지만, 미리 늘려 그 자리부터 녹음할 때
+$('#addBars').onclick = () => {
+  if (U.rec || U.hum) return toast('녹음을 먼저 끝내요');
+  const before = totalBars(); if (before >= MAX_BARS || S.lyrics.length >= maxLines()) return toast(`최대 ${MAX_BARS}마디까지예요`);
+  growTo(C.barStart(before + LB())); save(); fillFrom(); drawRoll3();
+  toast(`${totalBars()}마디가 됐어요 — 늘린 줄은 2단계에서 노랫말을 채워요(비워 두면 반주 마디)`);
+};
 $('#recFrom').onchange = e => {
   U.recFrom = +e.target.value;
   if (S.mode === 'mouse') { U.mpos = C.lineStart(U.recFrom / LB()); mposLabel(); }
@@ -657,7 +691,7 @@ function r3() {
 }
 function drawRoll3(play) {
   const cv = $('#roll3'); if (!cv.offsetParent) return;
-  const bars = totalBars();
+  let bars = totalBars();
   const layers = [];
   if (U.rec) {
     const tu = 60 / U.rec.tempo / 4, now = SND.audio().currentTime, off = U.rec.from * C.BAR;
@@ -665,6 +699,7 @@ function drawRoll3(play) {
     U.rec.on.forEach((v, p) => live.push({ p, s: off + v.t / tu, d: Math.max(.3, (now - U.rec.t0 - v.t) / tu) }));
     layers.push({ kind: 'raw', notes: S.melody }, { kind: 'rec', notes: live });
     play = off + Math.max(U.rec.P ? -C.BAR : 0, (now - U.rec.t0) / tu); // 못갖춘마디(1마디 앞 마디) 첫 박부터 움직인다
+    bars = liveBars(play); // 곡 끝을 넘겨도 롤이 따라 늘어난다(v46)
   } else if (S.mode === 'mouse' || !S.take) layers.push({ kind: 'mel', notes: S.melody });
   else { const tu = 60 / S.take.tempo / 4; layers.push({ kind: 'rec', notes: S.take.events.map(e => ({ p: e.p, s: e.t / tu, d: e.d / tu })) }); }
   const req = U.scrollReq; U.scrollReq = null;
@@ -675,9 +710,9 @@ function startRec() {
   const tu = 60 / S.tempo / 4, bars = totalBars(), f = fromBar();
   const bus = c.createGain(); bus.connect(SND.master);
   const P = S.pickup || 0, start = c.currentTime + .15, t0 = start + leadUnits(P) * tu; // 예비박 한 마디(박자대로) · 못갖춘마디면 그다음 마디의 여린내기부터 녹음
-  U.rec = { tempo: S.tempo, from: f, start, t0, P, end: t0 + (bars - f) * C.BAR * tu, events: [], on: new Map(), bus };
-  const metro = $('#metro').checked;
-  for (const k of clickTimes(S.tempo, start, bars - f, P)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .55); }
+  // v46: 가사 줄 끝(예: 8마디)에서 멈추지 않고 멈춤을 누를 때까지(최대 MAX_BARS마디) 녹음 · 메트로놈도 계속
+  U.rec = { tempo: S.tempo, from: f, start, t0, P, end: t0 + (MAX_BARS - f) * C.BAR * tu, events: [], on: new Map(), bus, clicks: clickTimes(S.tempo, start, MAX_BARS - f, P), ci: 0, metro: $('#metro').checked };
+  feedClicks(U.rec, start + leadUnits(P) * tu + 1.5, .55);
   $('#recBtn').textContent = '■ 멈춤'; $('#recBtn').classList.add('playing');
   $('#recFrom').disabled = true;
   stopPlay();
@@ -695,6 +730,7 @@ function recTick() {
     $('#recState').textContent = `${at}녹음 중 ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} · ${bar}마디`;
   }
   if (now >= U.rec.end) { stopRec(); return; }
+  feedClicks(U.rec, now + 1.5, .55);
   setTimeout(recTick, 100);
 }
 function ctxTime(m) { const c = SND.audio(); return c.currentTime - Math.max(0, (performance.now() - (m.time || performance.now())) / 1000); }
@@ -710,12 +746,21 @@ function stopRec() {
   if (!r.events.length) { $('#recState').textContent = '녹음된 음이 없어요 — 다시 녹음'; drawStep(); return; }
   // 녹음한 구간만 바꾸고 앞뒤 선율은 그대로 둔다
   const tu = 60 / r.tempo / 4, off = r.from * C.BAR;
-  const endU = Math.min(units(), Math.ceil((off + Math.max(0, now - r.t0) / tu) / C.BAR) * C.BAR);
   const fresh = r.events.map(e => ({ p: e.p, v: e.v, t: +(e.t + off * tu).toFixed(4), d: +e.d.toFixed(4) }));
+  const { endU, added } = takeEnd(off + Math.max(0, now - r.t0) / tu, Math.max(0, ...fresh.map(e => (e.t + e.d) / tu)));
   applyTake(fresh, r.tempo, off, endU);
   save(); refresh();
-  $('#recState').textContent = `녹음됨 · ${off / C.BAR + 1}~${endU / C.BAR}마디 · 음 ${fresh.length}개`;
-  toast(`${off / C.BAR + 1}~${endU / C.BAR}마디를 녹음했어요 — 4단계에서 박을 맞춰요`);
+  $('#recState').textContent = `녹음됨 · ${off / C.BAR + 1}~${C.barOf(endU - 1) + 1}마디 · 음 ${fresh.length}개`;
+  toast(`${off / C.BAR + 1}~${C.barOf(endU - 1) + 1}마디를 녹음했어요${added ? ` · 곡이 ${totalBars()}마디로 늘었어요(가사 빈 줄 ${added}개 — 2단계에서 노랫말을 채워요)` : ''} — 4단계에서 박을 맞춰요`);
+}
+// 녹음을 멈춘 자리(stopAt)와 마지막 음 끝(noteAt) → 선율을 바꿀 구간 끝(마디 끝, v46)
+//  곡 안에서 멈추면 멈춘 마디까지(예전과 같다) · 곡 끝을 넘기면 마지막 음이 끝나는 마디까지 곡을 늘린다(멈춤을 늦게 눌러 생긴 빈 마디는 더하지 않는다)
+function takeEnd(stopAt, noteAt, grow = true) {
+  const bar = u => C.barStart(C.barOf(Math.max(1, Math.ceil(u)) - 1) + 1);
+  const u0 = units(), stopU = Math.min(maxUnits(), bar(stopAt)), noteU = noteAt > 0 ? Math.min(maxUnits(), bar(noteAt)) : 0;
+  let endU = Math.min(stopU, Math.max(u0, noteU)), added = 0;
+  if (endU > u0 && grow) { added = growTo(endU); endU = Math.min(endU, units()); }
+  return { endU, added };
 }
 // 녹음한 음(초)을 선율에 넣기 — 건반·흥얼거림 공통. 녹음한 구간만 바꾸고 앞뒤 선율은 그대로 둔다
 function applyTake(fresh, tempo, off, endU) {
@@ -752,7 +797,7 @@ $('#playTake').onclick = e => {
 $('#mousePal').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.dur) { U.mdur = +b.dataset.dur; $$('#mousePal [data-dur]').forEach(x => x.classList.toggle('on', x === b)); }
-  if (b.id === 'mRest') { U.mpos = Math.min(units(), (U.mpos || 0) + U.mdur); }
+  if (b.id === 'mRest') { const np = (U.mpos || 0) + U.mdur; if (np > units() && growTo(np)) fillFrom(); U.mpos = Math.min(units(), np); }
   if (b.id === 'mBack') {
     pushHist();
     const cur = U.mpos || 0;
@@ -769,7 +814,11 @@ function mouseAdd(p) {
   kbLight(p, true); setTimeout(() => kbLight(p, false), 180);
   $('#nowNote').textContent = `지금 누른 음: ${C.solName(p, S.key)}(${C.sciName(p, S.key)})`;
   const pos = U.mpos || 0;
-  if (pos + U.mdur > units()) return toast('마지막 마디까지 다 채웠어요');
+  if (pos + U.mdur > units()) { // 곡 끝에 닿으면 가사 빈 줄을 더해 이어서 넣는다(v46)
+    const n = growTo(pos + U.mdur);
+    if (pos + U.mdur > units()) return toast(`최대 ${MAX_BARS}마디까지 다 채웠어요`);
+    if (n) { fillFrom(); toast(`${totalBars()}마디로 늘렸어요 — 늘어난 줄은 2단계에서 노랫말을 채워요`); }
+  }
   pushHist();
   S.melody = S.melody.filter(n => n.s + n.d <= pos || n.s >= pos + U.mdur);
   S.melody.push({ id: C.uid(), p, s: pos, d: U.mdur, lx: 'n' });
@@ -796,11 +845,11 @@ async function humStart() {
   }
   U.humBusy = false;
   const tu0 = 60 / S.tempo / 4, f = fromBar();
-  const P = S.pickup || 0, start = c.currentTime + .25, t0 = start + leadUnits(P) * tu0, end = t0 + (totalBars() - f) * C.BAR * tu0;
+  // v46: 흥얼거림도 가사 줄 끝에서 멈추지 않고 멈춤을 누를 때까지(최대 MAX_BARS마디) · 메트로놈도 계속
+  const P = S.pickup || 0, start = c.currentTime + .25, t0 = start + leadUnits(P) * tu0, end = t0 + (MAX_BARS - f) * C.BAR * tu0;
   const bus = c.createGain(); bus.connect(SND.master);
-  const metro = $('#humMetro').checked;
-  for (const k of clickTimes(S.tempo, start, totalBars() - f, P)) { if (!k.pre && !metro) break; SND.voice(c, bus, 'click', k.acc ? 96 : 84, k.t, .05, k.pre ? .9 : .5); }
-  U.hum = { rec, start, t0, end, P, from: f, tempo: S.tempo, live: [], bus };
+  U.hum = { rec, start, t0, end, P, from: f, tempo: S.tempo, live: [], bus, clicks: clickTimes(S.tempo, start, MAX_BARS - f, P), ci: 0, metro: $('#humMetro').checked };
+  feedClicks(U.hum, t0 + 1.5, .5);
   $('#humRec').textContent = '■ 멈춤'; $('#humRec').classList.add('playing'); $('#humOut').hidden = true;
   $('#recFrom').disabled = true;
   humTick();
@@ -820,6 +869,7 @@ function humTick() {
   }
   drawRollHum(h.from * C.BAR + Math.max(h.P ? -C.BAR : 0, (now - h.t0) / tu));
   if (now >= h.end) { humStop(); return; }
+  feedClicks(h, now + 1.5, .5);
   setTimeout(humTick, 40);
 }
 async function humStop() {
@@ -838,8 +888,10 @@ async function humStop() {
     const tr = await HUM.transcribe(pcm, sr, p => { $('#humState').textContent = `음 높이를 찾는 중… ${Math.round(p * 100)}%`; });
     const tu = 60 / h.tempo / 4, off = h.from * C.BAR;
     const events = tr.notes.map(n => ({ p: n.p, v: n.v, t: +(n.t - pre + off * tu).toFixed(4), d: +n.d.toFixed(4) }));
-    const endU = Math.min(units(), Math.ceil((off + (now - h.t0) / tu) / C.BAR) * C.BAR);
-    const notes = C.quantize(events, h.tempo, S.grid || 2, units()).filter(n => n.s >= off - h.P && n.s < endU); // 여린내기 음도
+    // 곡 끝을 넘겨 부른 음까지 담는다(v46) — 곡은 '내 선율로 쓰기'를 누를 때 늘린다
+    const stopAt = off + (now - h.t0) / tu, all = C.quantize(events, h.tempo, S.grid || 2, Math.min(maxUnits(), Math.ceil(stopAt / C.BAR + 1) * C.BAR)).filter(n => n.s >= off - h.P && n.s < stopAt + C.BAR);
+    const { endU } = takeEnd(stopAt, Math.max(0, ...all.map(n => n.s + n.d)), false);
+    const notes = all.filter(n => n.s < endU).map(n => (n.s + n.d > endU ? { ...n, d: endU - n.s } : n)); // 여린내기 음도
     $('#humState').textContent = 'MP3를 만드는 중…';
     const mp3 = await SND.encodeMp3([HUM.normalize(pcm)], sr, 128);
     if (humOut && humOut.url) URL.revokeObjectURL(humOut.url);
@@ -854,8 +906,8 @@ function humShow() {
   const o = humOut; $('#humOut').hidden = !o; if (!o) return;
   const a = $('#humAudio'); if (a.src !== o.url) a.src = o.url;
   const G = { 1: '16분음표', 2: '8분음표', 4: '4분음표' }[S.grid || 2];
-  $('#humInfo').textContent = o.notes.length ? `${o.from + 1}~${o.endU / C.BAR}마디 · 음 ${o.notes.length}개 · ${G} 단위로 맞춤 · ${tempoLabel(o.tempo)}` : '또렷한 음을 찾지 못했어요 — 조금 더 크고 길게 불러 봐요';
-  if (o.notes.length) SC.renderAbc($('#humScore'), SC.buildAbc({ tempo: o.tempo, key: S.key, bars: totalBars(), perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [SC.melodyVoice(o.notes, S.lyrics, null)] }));
+  $('#humInfo').textContent = o.notes.length ? `${o.from + 1}~${C.barOf(o.endU - 1) + 1}마디 · 음 ${o.notes.length}개 · ${G} 단위로 맞춤 · ${tempoLabel(o.tempo)}` : '또렷한 음을 찾지 못했어요 — 조금 더 크고 길게 불러 봐요';
+  if (o.notes.length) SC.renderAbc($('#humScore'), SC.buildAbc({ tempo: o.tempo, key: S.key, bars: Math.max(totalBars(), C.barOf(o.endU - 1) + 1), perLine: LB() === 3 ? 3 : 4, showTitle: false, voices: [SC.melodyVoice(o.notes, S.lyrics, null)] }));
   else $('#humScore').innerHTML = '';
   drawRollHum();
 }
@@ -865,14 +917,16 @@ function drawRollHum(play) {
   if (S.melody.length) layers.push({ kind: 'raw', notes: S.melody });
   if (U.hum) layers.push({ kind: 'rec', notes: U.hum.live });
   else if (humOut && humOut.notes.length) layers.push({ kind: 'q', notes: humOut.notes });
-  drawRoll(cv, { bars: totalBars(), layers, lyr: true, play, follow: play != null, zoom: U.zoom || 1 });
+  const bars = U.hum && play != null ? liveBars(play) : humOut ? Math.min(MAX_BARS, Math.max(totalBars(), C.barOf(humOut.endU - 1) + 1)) : totalBars(); // 곡 끝을 넘겨 불러도 따라 늘어난다(v46)
+  drawRoll(cv, { bars, layers, lyr: true, play, follow: play != null, zoom: U.zoom || 1 });
 }
 $('#humRec').onclick = () => { if (U.hum) humStop(); else humStart(); };
 $('#humMp3').onclick = () => { if (humOut) download(humOut.mp3, fileBase() + '_흥얼거림.mp3'); };
 $('#humUse').onclick = () => {
   const o = humOut; if (!o || !o.notes.length) return toast('찾은 음이 없어요 — 조금 더 크고 길게 불러 봐요');
-  const doit = () => { applyTake(o.events, o.tempo, o.from * C.BAR, o.endU); save(); refresh(); toast(`${o.from + 1}~${o.endU / C.BAR}마디에 흥얼거린 선율을 넣었어요 — 4단계에서 박을 맞춰요`); };
-  if (S.melody.some(n => n.s >= o.from * C.BAR && n.s < o.endU)) ask(`${o.from + 1}~${o.endU / C.BAR}마디의 선율이 흥얼거린 선율로 바뀌어요. 바꿀까요?`, doit, '바꾸기'); else doit();
+  const last = C.barOf(o.endU - 1) + 1;
+  const doit = () => { const added = growTo(o.endU); applyTake(o.events, o.tempo, o.from * C.BAR, Math.min(o.endU, units())); save(); refresh(); toast(`${o.from + 1}~${last}마디에 흥얼거린 선율을 넣었어요${added ? ` · 곡이 ${totalBars()}마디로 늘었어요(가사 빈 줄 ${added}개 — 2단계에서 노랫말을 채워요)` : ''} — 4단계에서 박을 맞춰요`); };
+  if (S.melody.some(n => n.s >= o.from * C.BAR && n.s < o.endU)) ask(`${o.from + 1}~${last}마디의 선율이 흥얼거린 선율로 바뀌어요. 바꿀까요?`, doit, '바꾸기'); else doit();
 };
 
 // 곡 전체 조옮김(선율·연주 기록·비교 기준·자동 편곡을 함께)
@@ -1163,12 +1217,30 @@ $('#lyEdit').addEventListener('click', e => {
 });
 document.addEventListener('pointerdown', e => { if (U.step === 5 && U.lySel && !e.target.closest('#lyEdit .cell, #lyPop')) lySelect(null); });
 // 줄 노랫말 바로 고치기(2단계와 같은 가사)
+// v46: 글자를 칠 때마다 줄을 통째로 다시 그리면 입력 칸이 새로 바뀌어 한글 조합이 끊긴다('한' → 'ㅎㅏㄴ')
+//  → 조합 중에는 다시 그리지 않고, 손을 잠깐 멈추거나 칸을 떠날 때 다시 그린다
+let r5LT = null;
+const r5LinesSoon = () => { clearTimeout(r5LT); r5LT = setTimeout(() => { if (!U.lyComp) r5Lines(); }, 700); };
+$('#lyEdit').addEventListener('compositionstart', e => { if (e.target.closest && e.target.closest('.lyin')) U.lyComp = true; });
+$('#lyEdit').addEventListener('compositionend', e => {
+  const i = e.target.closest && e.target.closest('.lyin'); U.lyComp = false; if (!i) return;
+  S.lyrics[+i.dataset.li].text = i.value.slice(0, 40); save(); r5LinesSoon(); r5Soon();
+});
 $('#lyEdit').addEventListener('input', e => {
   const i = e.target.closest('.lyin'); if (!i) return;
   if (U.lyEditLi !== i.dataset.li) { U.lyEditLi = i.dataset.li; pushHist(true); } // 한 줄을 고치기 시작할 때 한 번 기록
-  S.lyrics[+i.dataset.li].text = i.value.slice(0, 40); save(); r5Lines(); r5Soon();
+  S.lyrics[+i.dataset.li].text = i.value.slice(0, 40); save();
+  if (e.isComposing || U.lyComp) return; // 한글 조합 중
+  r5LinesSoon(); r5Soon();
 });
-$('#lyEdit').addEventListener('keydown', e => { if (e.target.closest('.lyin') && e.key === 'Enter') { e.preventDefault(); const nx = $(`#lyEdit .lyin[data-li="${+e.target.dataset.li + 1}"]`); if (nx) nx.focus(); else e.target.blur(); } });
+$('#lyEdit').addEventListener('focusout', e => {
+  const i = e.target.closest && e.target.closest('.lyin'); if (!i) return;
+  U.lyComp = false; clearTimeout(r5LT);
+  const li = +i.dataset.li, v = C.fixHangul(i.value).slice(0, 40); // 갈라진 자모는 한 음절로
+  if (S.lyrics[li] && S.lyrics[li].text !== v) { S.lyrics[li].text = v; save(); }
+  setTimeout(() => { if (U.step === 5) { r5Lines(); r5Soon(); } }, 0); // 다음 칸으로 옮긴 포커스는 r5Lines가 지켜 준다
+});
+$('#lyEdit').addEventListener('keydown', e => { if (e.isComposing || e.keyCode === 229) return; if (e.target.closest('.lyin') && e.key === 'Enter') { e.preventDefault(); const nx = $(`#lyEdit .lyin[data-li="${+e.target.dataset.li + 1}"]`); if (nx) nx.focus(); else e.target.blur(); } });
 document.addEventListener('keydown', e => {
   if (U.step !== 5 || !U.lySel || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input,textarea,select,dialog'))) return;
   const all = $$('#lyEdit .cell'), i = all.findIndex(x => x.dataset.id === U.lySel);
@@ -2702,6 +2774,8 @@ buildKb();
 fillSetup();
 MIDI.connectMidi();
 window.addEventListener('resize', () => { drawStep(); kbFit(); });
+// 악보 그리기 도구를 다시 불러왔으면(v46) 지금 단계를 다시 그린다 — 태블릿 보기는 그 자리에서 다시 그려진다
+window.addEventListener('livescore:abc-ready', () => { if (!document.body.classList.contains('viewer')) try { refresh(); } catch (x) { } });
 window.addEventListener('beforeprint', () => { if (document.body.classList.contains('ls-printing')) return; if (U.step !== 8) go(8); }); // 악보 인쇄(총보·파트보)는 그 자리에서
 // v45: 4판(v44)으로 만든 편곡 — 노래가 낮은 자리에서 키보드 오른손이 엉뚱한 화음(G·B·D)을 치던 것을 고친 엔진으로 다시 쌓는다(코드는 그대로)
 //  오른손에 그 자리 코드에 없는 음이 있는 편곡만(학생이 손댄 다른 편곡은 그대로)

@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=45">
+<link rel="stylesheet" href="app.css?v=46">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -120,7 +120,7 @@
       <h2>노랫말 쓰기</h2>
       <div id="lyricRows" class="lyric-rows"></div>
       <div class="row"><button class="btn ghost" type="button" id="addLine">+ 줄 추가</button></div>
-      <ul class="tips"><li>한 줄은 노래의 한 문장이에요.</li><li>띄어쓰기는 그대로 둬요.</li><li>줄마다 글자 수가 비슷하면(8~11자) 부르기 쉬워요.</li><li>가장 하고 싶은 말이 담긴 줄에 <b>후렴</b> 표시를 해요.</li><li>여러 줄을 복사해 붙여 넣으면 줄마다 나뉘어 들어가요. 최대 50줄(100마디).</li></ul>
+      <ul class="tips"><li>한 줄은 노래의 한 문장이에요.</li><li>띄어쓰기는 그대로 둬요.</li><li>줄마다 글자 수가 비슷하면(8~11자) 부르기 쉬워요.</li><li>가장 하고 싶은 말이 담긴 줄에 <b>후렴</b> 표시를 해요.</li><li>여러 줄을 복사해 붙여 넣으면 줄마다 나뉘어 들어가요. 곡은 최대 200마디(한 줄 2마디면 100줄)까지 — 3단계에서 녹음하다 곡 끝을 넘기면 줄이 저절로 늘어나요.</li></ul>
     </div>
     <div class="card">
       <h2>음절 나누기 · 마디 배치</h2>
@@ -143,6 +143,7 @@
       <label class="ctl"><span>첫 마디 <small>여린내기면 못갖춘마디</small></span><select id="pickSel"><option value="0">갖춘마디 (1박부터)</option><option value="2">못갖춘마디 · 반 박</option><option value="4">못갖춘마디 · 1박</option><option value="6">못갖춘마디 · 1박 반</option><option value="8">못갖춘마디 · 2박</option><option value="12">못갖춘마디 · 3박</option></select></label>
       <label class="ctl"><span>메트로놈</span><input type="checkbox" id="metro" checked><b class="sw" aria-hidden="true"></b></label>
       <label class="ctl"><span>녹음 시작 위치</span><select id="recFrom"><option value="0">1줄 (1마디)부터</option></select></label>
+      <div class="ctl"><span>곡 길이 <small id="barsNow">8마디 · 최대 200</small></span><button class="btn ghost sm" type="button" id="addBars" title="가사 빈 줄을 더해 곡을 늘려요 — 녹음은 곡 끝을 넘겨도 저절로 늘어나요">＋ 2마디</button></div>
       <div class="ctl rec">
         <button class="btn rec-btn" type="button" id="recBtn">● 녹음</button>
         <button class="btn ghost" type="button" id="playTake">▶ 들어 보기</button>
@@ -520,8 +521,8 @@
 <input type="file" id="openFile" accept=".json,application/json" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="lib/abcjs-basic-min.js"></script>
-<script src="lib/lame.min.js"></script>
-<script type="module" src="js/app.js?v=45"></script>
+<script src="lib/abcjs-basic-min.js?v=46"></script>
+<script src="lib/lame.min.js?v=46"></script>
+<script type="module" src="js/app.js?v=46"></script>
 </body>
 </html>

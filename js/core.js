@@ -179,8 +179,32 @@ export function beatSplit(len) { const out = []; let a = 0; while (a < len) { fo
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 // ── 가사: 글자 = 음절 ──
+// ── 한글 다듬기(v46) ──
+//  자모가 갈라진 글자를 한 음절로: 맥에서 복사한 가사(NFD, 'ᄒ+ᅡ+ᆫ')와 입력이 끊겨 들어간 낱자('ㅎㅏㄴ')를 '한'으로
+//  초성+중성(+종성) 차례가 맞을 때만 합친다 — 'ㅋㅋ'·'ㅠㅠ'처럼 일부러 쓴 낱자와 '하ㄴ'처럼 완성 글자 뒤의 낱자는 그대로
+const H_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', H_JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', H_JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+const H_VV = { 'ㅗㅏ': 'ㅘ', 'ㅗㅐ': 'ㅙ', 'ㅗㅣ': 'ㅚ', 'ㅜㅓ': 'ㅝ', 'ㅜㅔ': 'ㅞ', 'ㅜㅣ': 'ㅟ', 'ㅡㅣ': 'ㅢ' };
+const H_CC = { 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
+export function fixHangul(text) {
+  const t = String(text ?? '').normalize('NFC');
+  if (!/[\u3131-\u3163]/.test(t)) return t;
+  const a = [...t], out = [], isV = ch => !!ch && H_JUNG.includes(ch);
+  for (let i = 0; i < a.length;) {
+    const ci = H_CHO.indexOf(a[i]);
+    if (ci < 0 || !isV(a[i + 1])) { out.push(a[i]); i++; continue; }
+    let v = a[i + 1], j = i + 2, f = '';
+    if (H_VV[v + a[j]]) { v = H_VV[v + a[j]]; j++; }
+    if (a[j] && H_JONG.indexOf(a[j]) > 0 && !isV(a[j + 1])) { // 다음 글자가 모음이면 그 자음은 다음 음절의 초성
+      f = a[j]; j++;
+      if (a[j] && H_CC[f + a[j]] && !isV(a[j + 1])) { f = H_CC[f + a[j]]; j++; }
+    }
+    out.push(String.fromCharCode(0xAC00 + (ci * 21 + H_JUNG.indexOf(v)) * 28 + (f ? H_JONG.indexOf(f) : 0)));
+    i = j;
+  }
+  return out.join('');
+}
 export function syllables(text) {
-  return [...(text || '')].filter(ch => /[\p{L}\p{N}]/u.test(ch));
+  return [...fixHangul(text || '')].filter(ch => /[\p{L}\p{N}]/u.test(ch));
 }
 
 // ── 박 맞춤 ──

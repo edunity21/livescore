@@ -1,5 +1,5 @@
 // LIVE SCORE · 악보 — abc 악보 글(화면 표시), MusicXML(뮤즈스코어)
-import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barOf, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark, cutPieces } from './core.js?v=45';
+import { BAR, KEYS, METER, KEYMAP, keyAtBar, minorAtBar, keyAbc, barStart, barOf, barLen, meterAtBar, meterChg, meterSigOf, useMeter, pc, toPieces, lyricFlow, shiftKey, chordName, QUAL, is44, beatStarts, meterSig, tempoMark, cutPieces } from './core.js?v=46';
 
 const SHARP_N = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
 const FLAT_N = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
@@ -238,8 +238,51 @@ export function melodyVoice(melody, lyricsLines, chords, name = '노래', id = '
   return { id, name, clef: 'treble', notes: melody.filter(n => n.p != null), lyrics: flow, chords: chords ? chords.map(c => ({ s: c.s, name: c.name })) : null };
 }
 
+// ── 악보 그리기 도구(abcjs) 자동 복구(v46) ──
+//  페이지를 열 때 lib/abcjs-basic-min.js가 실행되지 못하면(네트워크가 잠깐 끊김·배포 중 캐시·확장 프로그램의 AMD 로더 등)
+//  '불러오지 못했습니다'에 멈추지 않고 그 자리에서 다시 불러와 기다리던 악보를 마저 그린다
+const ABC_SRC = new URL('../lib/abcjs-basic-min.js', import.meta.url).href;
+const abcWait = new Map(); // 다시 그릴 자리: el → [abc, opts]
+let abcLoading = null;
+function loadAbcScript(tag) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = ABC_SRC + (ABC_SRC.includes('?') ? '&' : '?') + 'r=' + tag; s.async = true;
+    // AMD 로더(define.amd)가 페이지에 있으면 abcjs가 window.ABCJS 대신 그쪽에 붙으니 불러오는 동안만 가린다
+    let d = null; try { if (typeof window.define === 'function' && window.define.amd) { d = window.define; window.define = undefined; } } catch (x) { d = null; }
+    const done = ok => { try { if (d) window.define = d; } catch (x) { } s.onload = s.onerror = null; if (ok && window.ABCJS) res(window.ABCJS); else { s.remove(); rej(new Error('abcjs')); } };
+    s.onload = () => done(true); s.onerror = () => done(false);
+    document.head.appendChild(s);
+  });
+}
+export function ensureAbc() {
+  if (window.ABCJS) return Promise.resolve(window.ABCJS);
+  if (!abcLoading) {
+    abcLoading = loadAbcScript(Date.now()).catch(() => new Promise(r => setTimeout(r, 1500)).then(() => loadAbcScript(Date.now() + 1)));
+    abcLoading.then(() => {
+      window.dispatchEvent(new CustomEvent('livescore:abc-ready')); // 화면(단계)을 통째로 다시 그리게
+      abcWait.forEach(([abc, opts], el) => { if (el.isConnected && el.querySelector('.abc-wait')) renderAbc(el, abc, opts); });
+      abcWait.clear();
+    }, () => {
+      abcLoading = null;
+      abcWait.forEach((_, el) => { if (el.isConnected) el.innerHTML = '<p class="abc-wait err">악보 그리기 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 <button type="button" class="btn sm" data-abc-retry>다시 불러오기</button>를 누르거나 새로 고침(Ctrl+Shift+R)해 주세요. 작업은 자동 저장되어 있어요.</p>'; });
+    });
+  }
+  return abcLoading;
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-abc-retry]'); if (!b) return; abcWait.forEach((_, el) => { if (el.isConnected) el.innerHTML = '<p class="abc-wait">악보 그리기 도구를 다시 불러오는 중이에요…</p>'; }); ensureAbc().catch(() => { }); });
+  if (!window.ABCJS) ensureAbc().catch(() => { }); // 처음 불러오기가 실패했으면 바로 다시
+}
+
 export function renderAbc(el, abc, opts = {}) {
-  if (!window.ABCJS) { el.textContent = '악보 그리기 도구를 불러오지 못했습니다.'; return null; }
+  if (!window.ABCJS) {
+    el.innerHTML = '<p class="abc-wait">악보 그리기 도구를 불러오는 중이에요…</p>';
+    abcWait.set(el, [abc, opts]);
+    ensureAbc().catch(() => { });
+    return null;
+  }
+  abcWait.delete(el);
   const r = window.ABCJS.renderAbc(el, abc, {
     add_classes: true, responsive: opts.fixed ? undefined : 'resize', oneSvgPerLine: !!opts.print, paddingtop: 6, paddingbottom: opts.print ? 14 : 6, paddingleft: 4, paddingright: 4,
     staffwidth: opts.staffwidth || 740, scale: opts.scale || 1, clickListener: opts.click, foregroundColor: '#1a1c1f', selectionColor: '#1F4D3A', dragging: false,

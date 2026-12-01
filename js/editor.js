@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=45';
-import * as SC from './score.js?v=45';
-import * as SND from './sound.js?v=45';
+import * as C from './core.js?v=46';
+import * as SC from './score.js?v=46';
+import * as SND from './sound.js?v=46';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -758,7 +758,7 @@ export function createEditor(host, opts) {
   }
   function lySave(text) {
     if (!LY.inp || !E.sel || !E.sel.ref) return;
-    const t = text != null ? text : LY.inp.value.trim();
+    const t = C.fixHangul(text != null ? text : LY.inp.value.trim()); // 갈라진 자모('ㅎㅏㄴ')는 한 음절로(v46)
     const v = voiceOf(E.sel.vi), n = E.sel.ref;
     if (t === (opts.lyric.get(v, n) || '')) return;
     commit(() => { const r = opts.lyric.set(v, n, t); if (r && r.long) opts.toast && opts.toast('한 음표에는 두 글자까지 붙여요'); });

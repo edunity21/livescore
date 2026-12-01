@@ -235,7 +235,7 @@ export function parseLyrics(text) {
   }
   return secs.filter(s => s.lines.length).flatMap(s => s.lines.map(t => ({ text: t, sec: s.name, chorus: s.chorus })));
 }
-export const sylOf = t => [...t].filter(ch => /[\p{L}\p{N}]/u.test(ch));
+export const sylOf = t => [...String(t || '').normalize('NFC')].filter(ch => /[\p{L}\p{N}]/u.test(ch));
 
 // 가사 줄 ↔ 음표 맞추기: 줄마다 음 묶음을 고르고(남는 음은 간주·반주로 보고 뺀다), 줄 안에서는 새로 치는 음에 글자를 붙인다
 export function alignLyrics(notes, lines, { longCue = false } = {}) {
