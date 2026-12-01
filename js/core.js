@@ -621,7 +621,7 @@ const FN = { T: { T: .45, S: 1, D: .8 }, S: { T: .7, S: .4, D: 1.6 }, D: { T: 2,
 //  wk 둘째·넷째 박 세기(낮을수록 여린 박) · rub 화음음 반음 위에서 오래 울리는 음 벌점 · acc 센박에 오래 머무는 비화성음 벌점
 //  fit 선율 맞춤 비중 · flex 반 마디에서 화음을 그대로 두는 덤 · xr 반음계 음과 화음음의 거짓 관계 벌점 · thru 셋째 박 강세 경과음 봐주기
 const ENG = { 1: { wk: 1.15, rub: 0, acc: 0, fit: 1.15, flex: 0, xr: 0, thru: 0 }, 2: { wk: .95, rub: .45, acc: .3, fit: 1.5, flex: 2.5, xr: .6, thru: 1 } };
-export const ENGINE = 4; // 3판(v43): 화음은 2판 그대로 · 편곡 성부 진행 다듬기(병행 8도·5도 줄이기) · 4판(v44): 7음·이끎음 해결, 오른손은 노래 아래로
+export const ENGINE = 5; // 3판(v43): 화음은 2판 그대로 · 편곡 성부 진행 다듬기(병행 8도·5도 줄이기) · 4판(v44): 7음·이끎음 해결, 오른손은 노래 아래로 · 5판(v45): 종지 6/4
 // 단조 진행(자연·화성단음계): VI–iv–ii°–V–i, III–VI, VII(→III) …
 function minorBase(a, b) {
   if (!a.mi || !b.mi || a.fn === 'A' || a.n6 || a.a6) return null;
@@ -933,6 +933,54 @@ function invertForMelody(chords, mAt, lowOf, par, key, keep) {
   }
   return out;
 }
+// 5판(v45): 종지 6/4 — 4마디 프레이즈 끝(또는 곡 끝)의 정격 종지에서 으뜸화음 앞 마디를 'I6/4 → V'로(베이스는 솔 그대로, 위 성부가 6→5 · 4→3으로 내려앉는다)
+//  ① 딸림이 한 마디를 다 차지하고 앞 반에 노래가 으뜸화음음(도·미로 시작)이면 앞 반을 I6/4로(예: G7 → C/G G7)
+//  ② 반 마디씩 '으뜸 쪽 화음(I · Imaj7 · I6 · iii) → V'면 그 앞 화음을 I6/4로(예: Em7 G | C → C/G G | C)
+//  ③ 으뜸화음이 한 마디를 다 차지하는데 뒤 반 노래가 시·레(딸림화음에만 있는 음)로 한 박 넘게 머물면 I6/4 → V(7)로 나눈다(예: Cmaj7 | C에 노래 도-시- | 도)
+//  노래가 앞 반은 으뜸화음음(도·미·솔), 뒤 반은 딸림화음음(솔·시·레·파)일 때만 · 학생이 고른 화음과 4/4가 아닌 곡은 그대로
+function cadential64(chords, mAt, melody, key, keep) {
+  if (!is44()) return chords;
+  const out = [], T = (KEYS[key] || KEYS.C).tonic, PH = Math.max(4, METER.lineBars * 2), h = BAR / 2;
+  const ltOf = c => pc((KEYS[c.k || key] || KEYS.C).tonic + (c.mi ? 9 : 0)); // 그 자리 조의 으뜸음(실제 음)
+  const deg = c => pc(T + c.r - ltOf(c)), tonQ = c => (c.mi ? 'm' : ''), same = (x, y) => (x.k || '') === (y.k || '') && !!x.mi === !!y.mi;
+  const inSet = (a, b, set, lt) => melody.every(n => n.p == null || n.d < 2 || n.s >= b || n.s + n.d <= a || set.includes(pc(n.p - lt)));
+  const has = (a, b, set, lt) => melody.some(n => n.p != null && Math.min(n.s + n.d, b) - Math.max(n.s, a) >= 4 && set.includes(pc(n.p - lt)));
+  const isV = c => c && deg(c) === 7 && (c.q === '' || c.q === '7');
+  const isI = c => c && c.b == null && deg(c) === 0 && c.q === tonQ(c);
+  const tonLike = c => c && ((deg(c) === 0 && (c.mi ? ['m'] : ['', 'maj7']).includes(c.q)) || (!c.mi && deg(c) === 4 && ['m', 'm7'].includes(c.q) && c.b == null) || (c.mi && deg(c) === 3 && c.q === '' && c.b != null && pc(c.b - c.r) === 4)); // 단조 III6(C/E — 베이스가 이미 딸림음)
+  const isVii = c => c && deg(c) === 11 && ['dim', 'm7b5', 'dim7'].includes(c.q); // vii°(딸림7의 뿌리 뺀 꼴)
+  const cad = (c, nx, j) => nx && isI(nx) && same(c, nx) && nx.s === c.s + BAR && (j === chords.length - 1 || (barOf(nx.s) + 1) % PH === 0)
+    && (() => { const mE = mAt(nx.s); return !mE || mE.s !== nx.s || mE.d >= 8; })(); // 프레이즈 끝: 으뜸화음에서 노래가 반 마디 넘게 머문다(또는 쉰다)
+  const i64 = (I, Vr, s) => makeChord(I.r, I.q === 'maj7' ? '' : I.q, s, h, key, { b: Vr, k: I.k, mi: I.mi });
+  const vOf = (V, s) => makeChord(V.r, V.q, s, h, key, { k: V.k, mi: V.mi, deg: V.deg }); // 뿌리 자리 V(베이스 솔 그대로)
+  for (let i = 0; i < chords.length; i++) {
+    const c = chords[i];
+    if (!(c.s > 0 && c.s === barStart(barOf(c.s)) && !keep.has(c.s) && i > 0)) { out.push(c); continue; }
+    const lt = ltOf(c), third = c.mi ? 3 : 4, Is = [0, third, 7], Vs = [7, 11, 2, 5];
+    // ①
+    const two = isV(c) && c.b == null && isV(chords[i + 1]) && same(c, chords[i + 1]) && c.d === h ? 1 : 0, c2 = chords[i + two], pv = chords[i - 1];
+    if (isV(c) && c.b == null && (two ? c.d + c2.d : c.d) === BAR && cad(c, chords[i + two + 1], i + two + 1) && !(same(pv, c) && deg(pv) === 0)) {
+      const m0 = mAt(c.s), I = chords[i + two + 1];
+      if (m0 && m0.s === c.s && [0, third].includes(pc(m0.p - lt)) && inSet(c.s, c.s + h, Is, lt) && inSet(c.s + h, c.s + BAR, Vs, lt)) {
+        out.push(i64(I, c.r, c.s)); out.push(two ? c2 : makeChord(c.r, c.q, c.s + h, h, key, c)); i += two; continue;
+      }
+    }
+    // ②
+    const V = chords[i + 1], I2 = chords[i + 2];
+    if (tonLike(c) && c.d === h && (isV(V) || isVii(V)) && same(c, V) && V.d === h && cad(c, I2, i + 2) && inSet(c.s, c.s + h, Is, lt) && inSet(c.s + h, c.s + BAR, Vs, lt) && !keep.has(V.s)) {
+      const Vr = pc(I2.r + 7), V2 = isVii(V) ? makeChord(Vr, '7', V.s, h, key, { k: V.k, mi: V.mi }) : V.b == null ? V : vOf(V, V.s);
+      out.push(i64(I2, Vr, c.s)); out.push(V2); i += 1; continue;
+    }
+    // ③
+    const I3 = chords[i + 1];
+    if (tonLike(c) && deg(c) === 0 && c.d === BAR && cad(c, I3, i + 1) && inSet(c.s, c.s + h, Is, lt) && inSet(c.s + h, c.s + BAR, Vs, lt) && has(c.s + h, c.s + BAR, [11, 2], lt)) {
+      const Vr = pc(c.r + 7), q7 = has(c.s + h, c.s + BAR, [5], lt) ? '7' : '';
+      out.push(i64(I3, Vr, c.s)); out.push(makeChord(Vr, q7, c.s + h, h, key, { k: c.k, mi: c.mi })); continue;
+    }
+    out.push(c);
+  }
+  return out;
+}
 function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
   const k = KEYS[key] || KEYS.C;
   const { genre = 'pop', mood = 'bright', inst = ['drums', 'bass', 'keys', 'guitar'] } = settings;
@@ -951,6 +999,7 @@ function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
   const lowOf = c => 28 + pc(bassOf(c, k.tonic) - 4); // 베이스기타가 치는 근음(E1~D♯2)
   const parMB = (m0, b0, m1, b1) => { if (!m0 || !m1 || m0 === m1) return false; const i0 = pc(m0.p - b0), i1 = pc(m1.p - b1), dm = m1.p - m0.p, db = b1 - b0; return i0 === i1 && (i0 === 0 || i0 === 7) && dm !== 0 && db !== 0 && Math.sign(dm) === Math.sign(db); };
   if (eng >= 3) chords = invertForMelody(chords, mAt, lowOf, parMB, key, new Set((fixed || []).map(f => f.s)));
+  if (eng >= 5) chords = cadential64(chords, mAt, melody, key, new Set((fixed || []).map(f => f.s)));
   const chorusBar = b => lines[Math.floor(b / METER.lineBars)] && lines[Math.floor(b / METER.lineBars)].chorus;
   const four = is44(), GS = groupSplit, BT = beatStarts(), GT = groupStarts();
   // 화음 구간 [c.s, c.s+c.d) 안의 박 시작(마디 기준 자리) — [구간 안 자리, 박 길이, 묶음 첫 박인가]
