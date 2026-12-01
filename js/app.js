@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=51';
-import * as SND from './sound.js?v=51';
-import * as MIDI from './midi.js?v=51';
-import * as SC from './score.js?v=51';
-import * as HUM from './hum.js?v=51';
+import * as C from './core.js?v=52';
+import * as SND from './sound.js?v=52';
+import * as MIDI from './midi.js?v=52';
+import * as SC from './score.js?v=52';
+import * as HUM from './hum.js?v=52';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=51';
-import * as PLUS from './plus.js?v=51';
-import * as ORCH from './orch.js?v=51';
-import * as CAM from './cam.js?v=51';
-import * as A2S from './a2s.js?v=51';
-import * as A2Q from './a2q.js?v=51';
-import * as MXL from './mxl.js?v=51';
+import { createEditor, activeEditor } from './editor.js?v=52';
+import * as PLUS from './plus.js?v=52';
+import * as ORCH from './orch.js?v=52';
+import * as CAM from './cam.js?v=52';
+import * as A2S from './a2s.js?v=52';
+import * as A2Q from './a2q.js?v=52';
+import * as MXL from './mxl.js?v=52';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1440,9 +1440,23 @@ $('#genArr').onclick = () => {
   save(); versionsUI(); if (U.edVer && !S.arr.versions.some(v => v.id === U.edVer)) U.edVer = null;
   if (!U.edVer && songOn()) U.edVer = (chosen() || S.arr.versions[0] || {}).id || null; // 5단계 악보(가사)와 함께 바로 펼친다
   showEditor6();
-  toast(`편곡 ${made.length}가지를 만들었어요 — 끝까지 들어 보고 골라요`);
+  // 7판: 스스로 잠깐 조바꿈한 곳을 알려 준다(조표·선율은 그대로, 화성만 그 조로)
+  const tz = (S.keys && S.keys.length) || !made[0] ? [] : tonicized(made[0].chords);
+  toast(`편곡 ${made.length}가지를 만들었어요 — 끝까지 들어 보고 골라요${tz.length ? ` · ${tz.map(t => `${t.a}~${t.b}마디는 ${KN(t.k, t.mi)}로 잠깐 조바꿈해 화음을 붙였어요`).join(' · ')}(조표는 그대로)` : ''}`);
   $('#verWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
+// 화음에 붙은 그 자리 조(c.k)가 이어지는 구간 → [{a, b, k, mi}] (마디 번호는 1부터)
+function tonicized(chords) {
+  const out = []; let cur = null;
+  chords.filter(c => c.s >= 0).forEach(c => {
+    const id = c.k ? c.k + (c.mi ? 'm' : '') : null;
+    if (id && cur && cur.id === id) { cur.b = Math.floor((c.s + c.d - 1) / C.BAR) + 1; return; }
+    if (cur) { out.push(cur); cur = null; }
+    if (id) cur = { id, k: c.k, mi: !!c.mi, a: Math.floor(c.s / C.BAR) + 1, b: Math.floor((c.s + c.d - 1) / C.BAR) + 1 };
+  });
+  if (cur) out.push(cur);
+  return out;
+}
 function progression(v) {
   const per = new Map();
   v.chords.forEach(c => { const b = Math.floor(c.s / C.BAR); if (!per.has(b)) per.set(b, []); per.get(b).push(c.name); });
