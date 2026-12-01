@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=44';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts } from './core.js?v=45';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -164,15 +164,15 @@ function vlCost(prev, v, ctx) {
   return c;
 }
 function closeVoicing(pcs, prev, lo, hi, n = 3, ctx = null) { // 앞 화음에서 가장 적게 움직이는 밀집 화음(n음)
-  const P = vset(pcs, n), m = P.length;
-  const search = L => {
-    let best = null;
+  const P0 = ctx && ctx.pcs ? ctx.pcs : pcs, P = vset(P0, n); // 5판: ctx.pcs — 노래와 반음으로 부딪치는 음을 뺀(바꾼) 구성음
+  const search = (L, H = hi, B = hi - 7, PP = P) => {
+    let best = null; const P = PP, m = P.length;
     for (let inv = 0; inv < m; inv++) {
       const ord = P.map((_, j) => P[(inv + j) % m]);
-      for (let base = L; base <= hi - 7; base++) {
+      for (let base = L; base <= B; base++) {
         if (pc(base) !== ord[0]) continue;
         const v = [base]; for (let k = 1; k < m; k++) { let q = v[k - 1] + 1; while (pc(q) !== ord[k]) q++; v.push(q); }
-        if (v[m - 1] > hi) continue;
+        if (v[m - 1] > H) continue;
         const cost = prev ? vlCost(prev, v, ctx) : Math.abs(v[1] - (L + hi) / 2);
         if (!best || cost < best.cost) best = { v, cost };
       }
@@ -180,9 +180,12 @@ function closeVoicing(pcs, prev, lo, hi, n = 3, ctx = null) { // 앞 화음에�
     return best;
   };
   let best = search(lo);
+  // v45 고침: 자리가 좁으면(4판 오른손 — 노래가 낮을 때) 맞는 화음을 못 찾아 엉뚱한 화음(G·B·D)으로 떨어지던 것 — 맨 아래 음을 위까지, 그래도 없으면 아래·위로 조금씩 넓혀 찾는다
+  //  7화음은 먼저 뿌리를 뺀 자리(3·5·7음 — 뿌리는 베이스가 맡는다)로, 그래도 없으면 위로 조금(노래 위로 살짝) 넘겨 찾는다
+  if (!best) { const RL = P0.length > 3 && n < 4 && ctx && ['7', 'maj7', 'm7', 'm7b5'].includes(ctx.q) ? P0.slice(1, 4) : null; best = search(lo, hi, hi) || (RL && search(lo, hi, hi, RL)) || search(lo, hi + 3, hi + 3) || search(lo - 3, hi + 3, hi + 3) || search(lo - 5, hi + 5, hi + 5) || search(lo - 12, hi + 12, hi + 12); }
   // 3판: 노래가 낮아 위가 막혀 베이스와 병행을 피할 자리가 없으면, 그 화음만 단3도 아래까지 내려 찾아본다
-  //  4판: 7음·이끎음을 해결할 자리가 없을 때도 — 다만 조금이라도 나아질 때만(비용 3 넘게 줄 때)
-  if (ctx && prev && best && (ctx.res ? best.cost > vlCost(prev, best.v, null) : vlCost(prev, best.v, { pb: ctx.pb, b: ctx.b }) > vlCost(prev, best.v, null))) { const b2 = search(lo - 3); if (b2 && b2.cost + (ctx.res ? 3 : 0) < best.cost) best = b2; }
+  //  4판: 7음·이끎음을 해결할 자리가 없을 때도 — 다만 조금이라도 나아질 때만(비용 3 넘게 줄 때 · 5판은 2)
+  if (ctx && prev && best && (ctx.res ? best.cost > vlCost(prev, best.v, null) : vlCost(prev, best.v, { pb: ctx.pb, b: ctx.b }) > vlCost(prev, best.v, null))) { const b2 = search(lo - 3); if (b2 && b2.cost + (ctx.res ? (ctx.e5 ? 2 : 3) : 0) < best.cost) best = b2; }
   const v = best ? best.v : [lo, lo + 4, lo + 7];
   return n >= v.length ? v : n === 3 ? [v[0], v[v.length - 2], v[v.length - 1]] : n === 2 ? [v[0], v[v.length - 1]] : [v[v.length - 1]]; // 인원이 적으면 바깥 성부부터
 }
@@ -207,13 +210,24 @@ export function orchestrate(o) {
   // 성부 진행 다듬기(3판부터): 화음을 쌓을 때 앞·지금 베이스(베이스기타 자리 E1~D♯2)를 함께 본다
   const bassP = c => 28 + pc(bassOf(c, tonic) - 4);
   const vctx = c => {
-    if (!o.vl) return null; const i = chords.indexOf(c), pv = i > 0 ? chords[i - 1] : null, x = { pb: pv ? bassP(pv) : null, b: bassP(c) };
+    if (!o.vl) return null; const i = chords.indexOf(c), pv = i > 0 ? chords[i - 1] : null, x = { pb: pv ? bassP(pv) : null, b: bassP(c), q: c.q };
     if ((o.eng || 1) >= 4 && pv) { // 4판: 앞 화음의 7음 · 딸림→으뜸 해결이면 이끎음(앞 화음 3음)
       const t = chordTones(pv, tonic), q = pv.q;
       const ltBass = pc(bassOf(pv, tonic)) === t[1]; // 앞 딸림화음이 3음 자리바꿈이면 이끎음은 베이스가 맡아 해결 — 윗성부에 겹치지 않는다
       x.res = { sev: ['7', 'maj7', 'm7', 'm7b5', 'dim7'].includes(q) && t.length > 3 ? t[3] : null, lt: ['', '7'].includes(q) && pc(c.r - pv.r) === 5 && !ltBass ? t[1] : null };
     }
     if ((o.eng || 1) >= 4 && ['', '7'].includes(c.q) && c.b != null) { const t = chordTones(c, tonic); if (pc(bassOf(c, tonic)) === t[1]) x.noTop = t[1]; } // 4판: 3음 자리바꿈 딸림형 화음 — 맨 윗성부에 베이스의 3음(이끎음)을 겹치지 않게
+    if ((o.eng || 1) >= 5) x.e5 = 1;
+    if ((o.eng || 1) >= 5) { // 5판: 노래가 화음음 바로 위 반음이면(단2도·단9도로 부딪침) 반주는 그 음을 쌓지 않는다
+      const t = chordTones(c, tonic), e = c.s + c.d, seg = melody.filter(m => m.p != null && Math.min(m.s + m.d, e) - Math.max(m.s, c.s) >= 4);
+      // ① 7화음: 화음 동안 노래가 한 박 넘게 7음의 반음 위(예: Cmaj7에 노래 도 — 시와 부딪침)면 7음 대신 5음(3화음으로)
+      if (['7', 'maj7', 'm7'].includes(c.q) && t.length > 3 && seg.some(m => pc(m.p - t[3]) === 1)) x.pcs = t.slice(0, 3);
+      // ② 걸림음(4-3): 화음이 시작할 때 노래가 뿌리 위 4도로 한 박 넘게 걸려 있으면(예: G7에 노래 도 → 시) 3음 대신 그 4도 — sus4로 쌓는다(베이스가 3음이면 그대로)
+      const m0 = seg.find(m => m.s <= c.s && m.s + m.d > c.s);
+      if (m0 && ['', '7', 'maj7'].includes(c.q) && pc(t[1] - t[0]) === 4 && pc(m0.p - t[1]) === 1 && pc(bassOf(c, tonic)) !== t[1]) x.pcs = (x.pcs || t).map((p, k) => (k === 1 ? pc(m0.p) : p));
+      // ③ 3음 자리바꿈 딸림7화음(G7/B · A7/C♯): 이끎음은 베이스가 맡으니 위 성부는 뿌리·5음·7음만(이끎음을 겹치지 않는다)
+      if (c.q === '7' && t.length > 3 && pc(bassOf(c, tonic)) === t[1]) x.pcs = [t[0], t[2], t[3]];
+    }
     return x;
   };
   const rockish = genre === 'rock' || genre === 'pop' || mood === 'power';
