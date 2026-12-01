@@ -1,7 +1,7 @@
 // LIVE SCORE · 악보 편집기 — 악보의 음표를 눌러 고르고, 높이·길이를 바로 고친다
-import * as C from './core.js?v=42';
-import * as SC from './score.js?v=42';
-import * as SND from './sound.js?v=42';
+import * as C from './core.js?v=43';
+import * as SC from './score.js?v=43';
+import * as SND from './sound.js?v=43';
 
 const LENS = [[1, '16분'], [2, '8분'], [4, '4분'], [6, '점4분'], [8, '2분'], [12, '점2분'], [16, '온']];
 const KEYLEN = { '3': 1, '4': 2, '5': 4, '6': 8, '7': 16 };
@@ -1076,6 +1076,6 @@ export function createEditor(host, opts) {
     return true;
   }
 
-  const api = { render, onKey, midiPitch, follow, setView, print: (scale = 1) => doPrint(null, scale), pageSvg, preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, lyricAt: n => { const vi = lyVoice(); if (vi < 0 || !n) return; E.sel = { vi, ref: n }; lyStart(); }, lyClose: () => { if (LY.on) { lyClose(); paintSel(); } }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
+  const api = { render, onKey, midiPitch, follow, setView, mark: (v0, v1, b) => { if (!E.model) return; setRange(v0, b, v1, b); const el = scoreEl.querySelector('.ed-rng'); if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); }, print: (scale = 1) => doPrint(null, scale), pageSvg, preparePrint: () => buildPrint(null), printMenu: () => printMenu(host.querySelector('.ed-prgrp button')), clear: () => { E.sel = null; E.range = null; E.hist = []; }, lyricAt: n => { const vi = lyVoice(); if (vi < 0 || !n) return; E.sel = { vi, ref: n }; lyStart(); }, lyClose: () => { if (LY.on) { lyClose(); paintSel(); } }, host, get sel() { return E.sel; }, get speed() { return E.speed; } };
   return api;
 }
