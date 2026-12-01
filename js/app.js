@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=43';
-import * as SND from './sound.js?v=43';
-import * as MIDI from './midi.js?v=43';
-import * as SC from './score.js?v=43';
-import * as HUM from './hum.js?v=43';
+import * as C from './core.js?v=44';
+import * as SND from './sound.js?v=44';
+import * as MIDI from './midi.js?v=44';
+import * as SC from './score.js?v=44';
+import * as HUM from './hum.js?v=44';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=43';
-import * as PLUS from './plus.js?v=43';
-import * as ORCH from './orch.js?v=43';
-import * as CAM from './cam.js?v=43';
-import * as A2S from './a2s.js?v=43';
-import * as A2Q from './a2q.js?v=43';
-import * as MXL from './mxl.js?v=43';
+import { createEditor, activeEditor } from './editor.js?v=44';
+import * as PLUS from './plus.js?v=44';
+import * as ORCH from './orch.js?v=44';
+import * as CAM from './cam.js?v=44';
+import * as A2S from './a2s.js?v=44';
+import * as A2Q from './a2q.js?v=44';
+import * as MXL from './mxl.js?v=44';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2272,7 +2272,7 @@ $('#etAna8').addEventListener('click', e => {
   if (!e.target.closest('[data-ana]')) return; S.ana = !S.ana; save(); ed8.render(); anaCtl(); toast(S.ana ? '총보 맨 아래 보표 밑에 화성 분석(로마 숫자)을 적었어요' : '화성 분석을 숨겼어요');
 });
 // ── 성부 진행 검사(v43): 바깥 성부(노래↔베이스)와 키보드 윗성부↔베이스의 병행 8도·5도 — 화성학 수업의 '금지 진행'을 악보에서 찾아 준다 ──
-function vlFind(voices) {
+function vlFind(voices, chords) {
   const pitched = voices.map((v, i) => ({ v, i })).filter(x => !x.v.drum && x.v.notes && x.v.notes.some(n => n.p != null));
   if (pitched.length < 2) return [];
   const med = x => { const ps = x.v.notes.filter(n => n.p != null).map(n => n.chord ? Math.min(...n.chord) : n.p).sort((a, b) => a - b); return ps[ps.length >> 1]; };
@@ -2295,16 +2295,34 @@ function vlFind(voices) {
       prev = { a, b };
     });
   });
+  // v44: 딸림7화음의 해결(키보드 오른손) — 7음은 2도 아래로, 윗성부 이끎음(딸림화음의 3음)은 반음 위 으뜸음으로
+  if (kr && chords && chords.length) {
+    const T = (C.KEYS[S.key] || C.KEYS.C).tonic, R = kr.v.notes.filter(n => n.p != null && n.d > 0).sort((a, b) => a.s - b.s);
+    const last = s => { let r = null; for (const n of R) { if (n.s >= s) break; r = n; } return r; };
+    for (let i = 0; i + 1 < chords.length; i++) {
+      const c = chords[i], nx = chords[i + 1]; if (c.q !== '7' || C.pc(nx.r - c.r) !== 5) continue;
+      const a = last(nx.s), b = R.find(n => n.s === nx.s); if (!a || !b || a.s < c.s) continue;
+      const A = (a.chord || [a.p]).slice().sort((x, y) => x - y), B = (b.chord || [b.p]).slice().sort((x, y) => x - y); if (A.length !== B.length) continue;
+      const tt = C.chordTones(c, T), sev = tt[3], lt = tt[1];
+      A.forEach((p, k) => { if (C.pc(p) === sev) { const d = B[k] - p; if (!(d === 0 || d === -1 || d === -2)) out.push({ s: nx.s, bar: C.barOf(nx.s), kind: '7음 해결', who: '키보드', v0: kr.i, v1: kr.i, a: [p, B[k]], ch: c.name }); } });
+      const top = A.length - 1; if (C.pc(A[top]) === lt && B[top] - A[top] !== 1) out.push({ s: nx.s, bar: C.barOf(nx.s), kind: '이끎음 해결', who: '키보드 윗성부', v0: kr.i, v1: kr.i, a: [A[top], B[top]], ch: c.name });
+    }
+  }
   return out.sort((x, y) => x.s - y.s);
 }
 function vlcUI() {
   const box = $('#etAna8'); if (!box) return;
   let el = $('#vlcList'); if (!S.vlc) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'vlcList'; el.className = 'vlc'; box.after(el); }
-  const fv = fullVoices(S.melody), list = vlFind(fv.voices), nm = p => C.solName(p, C.keyAtS(0, S.key));
+  const fv = fullVoices(S.melody), list = vlFind(fv.voices, fv.chords), nm = p => C.solName(p, C.keyAtS(0, S.key));
   const beat = s => { const b = C.barOf(s), u = s - C.barStart(b), bi = C.beatStarts().filter(x => x <= u).length; return b < 0 ? '전주' : `${b + 1}마디 ${bi}박`; };
-  el.innerHTML = !fv.parts.length ? '<p>편곡을 고르면 노래와 베이스의 진행을 살펴볼 수 있어요.</p>' : !list.length ? '<p class="ok">✓ 노래↔베이스, 키보드 윗성부↔베이스에 병행 8도·5도가 없어요.</p>'
-    : `<p><b>병행 ${list.length}곳</b> — 두 성부가 같은 방향으로 완전 8도(또는 5도)를 이어 가면 소리가 한 줄처럼 들려요. 누르면 그 마디를 골라 줘요. 베이스를 3음(자리바꿈)이나 반대 방향으로 바꿔 보세요.</p><div class="vlc-l">${list.slice(0, 24).map(x => `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${x.who}–${esc(x.bn.replace(/\s*\(.*\)$/, ''))} 병행 ${x.kind} <small>${nm(x.a[0])}→${nm(x.a[1])} / ${nm(x.b[0])}→${nm(x.b[1])}</small></button>`).join('')}</div>`;
+  const par = list.filter(x => !x.ch), res = list.filter(x => x.ch);
+  const item = x => x.ch ? `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${esc(x.ch)} ${x.kind} <small>${x.who} ${nm(x.a[0])}→${nm(x.a[1])}</small></button>`
+    : `<button type="button" data-vb="${x.bar}" data-v0="${x.v0}" data-v1="${x.v1}">${beat(x.s)} · ${x.who}–${esc(x.bn.replace(/\s*\(.*\)$/, ''))} 병행 ${x.kind} <small>${nm(x.a[0])}→${nm(x.a[1])} / ${nm(x.b[0])}→${nm(x.b[1])}</small></button>`;
+  el.innerHTML = !fv.parts.length ? '<p>편곡을 고르면 노래와 베이스의 진행을 살펴볼 수 있어요.</p>' : !list.length ? '<p class="ok">✓ 병행 8도·5도(노래↔베이스, 키보드 윗성부↔베이스)도, 딸림7화음 해결 문제(키보드)도 없어요.</p>'
+    : (par.length ? `<p><b>병행 ${par.length}곳</b> — 두 성부가 같은 방향으로 완전 8도(또는 5도)를 이어 가면 소리가 한 줄처럼 들려요. 베이스를 3음(자리바꿈)이나 반대 방향으로 바꿔 보세요.</p><div class="vlc-l">${par.slice(0, 24).map(item).join('')}</div>` : '<p class="ok">✓ 병행 8도·5도는 없어요.</p>')
+    + (res.length ? `<p style="margin-top:8px"><b>해결 ${res.length}곳</b> — 딸림7화음(V7)이 으뜸화음으로 갈 때 7음은 2도 아래로, 맨 위의 이끎음은 반음 위 으뜸음으로 가면 끝맺음이 또렷해요.</p><div class="vlc-l">${res.slice(0, 16).map(item).join('')}</div>` : '')
+    + '<p style="margin:8px 0 0;color:var(--mute);font-size:13px">누르면 그 마디를 골라 줘요 · 악보를 고칠 때마다 다시 살펴요.</p>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('#vlcList [data-vb]'); if (!b) return; ed8.mark(+b.dataset.v0, +b.dataset.v1, +b.dataset.vb); });
 function exportParts() {
