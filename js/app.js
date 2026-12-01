@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=48';
-import * as SND from './sound.js?v=48';
-import * as MIDI from './midi.js?v=48';
-import * as SC from './score.js?v=48';
-import * as HUM from './hum.js?v=48';
+import * as C from './core.js?v=49';
+import * as SND from './sound.js?v=49';
+import * as MIDI from './midi.js?v=49';
+import * as SC from './score.js?v=49';
+import * as HUM from './hum.js?v=49';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=48';
-import * as PLUS from './plus.js?v=48';
-import * as ORCH from './orch.js?v=48';
-import * as CAM from './cam.js?v=48';
-import * as A2S from './a2s.js?v=48';
-import * as A2Q from './a2q.js?v=48';
-import * as MXL from './mxl.js?v=48';
+import { createEditor, activeEditor } from './editor.js?v=49';
+import * as PLUS from './plus.js?v=49';
+import * as ORCH from './orch.js?v=49';
+import * as CAM from './cam.js?v=49';
+import * as A2S from './a2s.js?v=49';
+import * as A2Q from './a2q.js?v=49';
+import * as MXL from './mxl.js?v=49';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2490,6 +2490,7 @@ async function mp3(btn, tracks, name) {
   btn.disabled = false; b.textContent = t;
 }
 $('#exWav').onclick = e => mp3(e.currentTarget, [{ inst: 'voice', notes: S.melody, vol: .9 }], '_선율.mp3');
+$('#mp3Quant').onclick = e => mp3(e.currentTarget, [{ inst: 'voice', notes: S.melody, vol: .9 }], '_선율.mp3'); // 4단계에서 박을 맞춘 선율만 바로(v49)
 $('#exMp3All').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts().parts }, S.melody), '_노래와반주.mp3');
 $('#exMr').onclick = e => mp3(e.currentTarget, verTracks({ parts: finalParts().parts }, null), '_반주MR.mp3');
 // 화면 악보(abcjs) → 따로 떼어 쓸 수 있는 SVG 글
