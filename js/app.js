@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=46';
-import * as SND from './sound.js?v=46';
-import * as MIDI from './midi.js?v=46';
-import * as SC from './score.js?v=46';
-import * as HUM from './hum.js?v=46';
+import * as C from './core.js?v=47';
+import * as SND from './sound.js?v=47';
+import * as MIDI from './midi.js?v=47';
+import * as SC from './score.js?v=47';
+import * as HUM from './hum.js?v=47';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=46';
-import * as PLUS from './plus.js?v=46';
-import * as ORCH from './orch.js?v=46';
-import * as CAM from './cam.js?v=46';
-import * as A2S from './a2s.js?v=46';
-import * as A2Q from './a2q.js?v=46';
-import * as MXL from './mxl.js?v=46';
+import { createEditor, activeEditor } from './editor.js?v=47';
+import * as PLUS from './plus.js?v=47';
+import * as ORCH from './orch.js?v=47';
+import * as CAM from './cam.js?v=47';
+import * as A2S from './a2s.js?v=47';
+import * as A2Q from './a2q.js?v=47';
+import * as MXL from './mxl.js?v=47';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -497,6 +497,12 @@ $('#lyricRows').addEventListener('change', e => {
   const v = C.fixHangul(e.target.value).slice(0, 40); if (v === e.target.value) return;
   e.target.value = v; S.lyrics[+r.dataset.i].text = v; save(); sylView();
 });
+$('#sylView').addEventListener('click', e => {
+  const b = e.target.closest('[data-up]'); if (!b) return;
+  const i = +b.closest('.upst').dataset.i, l = S.lyrics[i]; if (!l) return;
+  const n = C.syllables(l.text).length, v = Math.max(0, Math.min(Math.min(6, n), upOf(l, n) + +b.dataset.up));
+  l.up = v; save(); sylView();
+});
 $('#lyricRows').addEventListener('click', e => {
   const r = e.target.closest('.lrow'); if (!r) return; const i = +r.dataset.i;
   if (e.target.classList.contains('ch')) { S.lyrics[i].chorus = !S.lyrics[i].chorus; save(); r2(); }
@@ -545,28 +551,46 @@ $('#lyricRows').addEventListener('paste', e => {
   const cut = add.length - put.length;
   toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${maxLines()}줄(${MAX_BARS}마디)까지만` : ''}`);
 });
+// 못갖춘마디(v47): 줄마다 첫 글자 몇 개(여린내기)가 앞 마디 끝에서 시작한다 — 기본은 여린내기 길이에 맞춘 글자 수, 줄마다 고칠 수 있다
+//  기본: 첫 낱말이 여린내기 길이(8분음표 수)에 들어가면 그 낱말 통째로('생일 | 축하합니다'), 아니면 1박에 1글자 꼴
+const upDefault = l => {
+  const P = S.pickup || 0; if (!P) return 0;
+  const cap = Math.max(1, Math.floor(P / 2)), w = C.syllables(String(l.text || '').trim().split(/\s+/)[0]).length;
+  return w && w <= cap ? w : Math.min(cap, P <= 4 ? 1 : Math.round(P / 4));
+};
+const upOf = (l, n) => Math.max(0, Math.min(n, Math.min(6, l.up != null ? l.up : upDefault(l))));
 function sylView() {
   let tot = 0;
+  const P = S.pickup || 0;
+  if ($('#pickSel2')) { if (!$('#pickSel2').options.length) fillPick(); $('#pickSel2').value = P; }
+  if ($('#pk2Tip')) $('#pk2Tip').innerHTML = P ? `줄마다 <b class="up-k">금빛 글자</b>가 여린내기예요 — 앞 마디 <b>${C.pickupWhere(P)}</b> 시작해 <b>|</b> 마디선 뒤 첫 박으로 이어져요. 줄마다 <b>−/＋</b>로 여린내기 글자 수를 맞춰요(그 줄이 첫 박에서 시작하면 0).` : '노래가 첫 박이 아닌 곳(여린내기)에서 시작하면 <b>못갖춘마디</b>를 골라요. 3단계 녹음도 그 자리부터 시작해요.';
   $('#sylView').innerHTML = S.lyrics.map((l, i) => {
     const s = C.syllables(l.text); tot += s.length;
     const warn = s.length > 12 ? 'warn' : s.length && s.length < 6 ? 'low' : '';
+    const up = P ? upOf(l, s.length) : 0, b0 = i * LB();
+    const where = up ? (i === 0 ? `못갖춘마디 + 1–${LB()}마디` : `${b0}마디 끝 + ${b0 + 1}–${b0 + LB()}마디`) : `${b0 + 1}–${b0 + LB()}마디`;
+    const chips = s.map((c, k) => `${up && k === up ? '<span class="bl" title="마디선(첫 박)"></span>' : ''}<i${k < up ? ' class="up" title="여린내기"' : ''}>${esc(c)}</i>`).join('');
+    const step = P && s.length ? `<span class="upst" data-i="${i}"><button type="button" data-up="-1" aria-label="${i + 1}줄 여린내기 글자 줄이기">−</button><small>여린내기 ${up}</small><button type="button" data-up="1" aria-label="${i + 1}줄 여린내기 글자 늘리기">＋</button></span>` : '';
     return `<div class="sline ${l.chorus ? 'chorus' : ''}">
-      <div class="sh"><b>${i + 1}줄</b><span>${i * LB() + 1}–${i * LB() + LB()}마디</span>${l.chorus ? '<em>후렴</em>' : ''}<span class="cnt ${warn}">${s.length}음절</span></div>
-      <div class="sc">${s.length ? s.map(c => `<i>${esc(c)}</i>`).join('') : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
+      <div class="sh"><b>${i + 1}줄</b><span>${where}</span>${l.chorus ? '<em>후렴</em>' : ''}${step}<span class="cnt ${warn}">${s.length}음절</span></div>
+      <div class="sc">${s.length ? (up ? `<span class="pk-lab">${i === 0 ? '못갖춘마디' : '앞 마디 끝'}</span>` : '') + chips : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
       ${warn === 'warn' ? `<p class="w">12음절이 넘으면 ${LB()}마디에 음이 촘촘해져요. 줄을 나누거나 말을 줄여 봐요.</p>` : ''}
     </div>`;
   }).join('');
   const bars = S.lyrics.length * LB();
-  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.`;
-  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}`;
+  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.${P ? ` 못갖춘마디(${C.PICKUPS[P]})라 줄마다 첫 글자가 앞 마디 끝에서 시작해요.` : ''}`;
+  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}${P ? ` · 못갖춘마디(${C.PICKUPS[P]})` : ''}`;
   $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span><small>${C.meterLabel(C.METER.key)} · 최대 ${maxLines()}줄 · ${MAX_BARS}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
   $('#toS3').onclick = () => go(3);
 }
 
 // ── 3 선율 연주 ──
 $('#tempo').oninput = e => { S.tempo = +e.target.value; $('#tempoV').textContent = tempoLabel(S.tempo); save(); };
-$('#pickSel').onchange = e => {
-  const P = +e.target.value; S.pickup = P; C.METER.pickup = P;
+// 첫 마디(못갖춘마디) 고르기 — 2단계(가사 쓰기)·3단계(선율 연주) 공통(v47)
+$('#pickSel').onchange = e => setPickup(+e.target.value);
+$('#pickSel2').onchange = e => setPickup(+e.target.value);
+function setPickup(P) {
+  S.pickup = P; C.METER.pickup = P;
   const first = S.melody.filter(n => n.p != null).sort((a, b) => a.s - b.s)[0];
   if (S.mode === 'mouse' && !S.melody.length) U.mpos = -P;
   save(); refresh();
@@ -579,7 +603,7 @@ $('#pickSel').onchange = e => {
       save(); refresh(); toast('선율을 옮겼어요 — 가사 줄·코드·편곡도 새 마디에 맞췄어요');
     }, '옮기기');
   }
-};
+}
 // 박자 바꾸기: 음표 자리(16분음표 칸)는 그대로, 마디 나눔·줄·반주 무늬가 새 박자로
 function syncMeter() { const k = S.meter || '4/4', lb = S.lineBars || C.METERS[k].line; if (C.METER.key !== k || C.METER.lineBars !== lb || C.BARMAP.base !== k) C.setMeter(k, lb); C.setBarMap(S.meters || []); C.setKeyMap(S.keys || [], !!S.minor); }
 $('#meterSel').onchange = e => {
@@ -648,7 +672,8 @@ function fillMeter() {
   sel.value = S.meter || '4/4';
   if ($('#lineSel')) $('#lineSel').value = String(C.METER.lineBars);
 }
-function fillPick() { const sel = $('#pickSel'); sel.innerHTML = Object.keys(C.PICKUPS).map(Number).sort((a, b) => a - b).map(u => `<option value="${u}">${u ? `못갖춘마디 · ${C.PICKUPS[u]} — ${C.pickupWhere(u)}` : '갖춘마디 (1박부터)'}</option>`).join(''); }
+function fillPick() { if ($('#pickSel2')) fillPickInto($('#pickSel2')); fillPickInto($('#pickSel')); }
+function fillPickInto(sel) { sel.innerHTML = Object.keys(C.PICKUPS).map(Number).sort((a, b) => a - b).map(u => `<option value="${u}">${u ? `못갖춘마디 · ${C.PICKUPS[u]} — ${C.pickupWhere(u)}` : '갖춘마디 (1박부터)'}</option>`).join(''); }
 function fillFrom() {
   if ($('#barsNow')) { $('#barsNow').textContent = `${totalBars()}마디 · 최대 ${MAX_BARS}`; $('#addBars').textContent = `＋ ${LB()}마디`; $('#addBars').disabled = totalBars() >= MAX_BARS; }
   const sel = $('#recFrom'), lines = Math.ceil(totalBars() / LB());
