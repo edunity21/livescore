@@ -621,7 +621,7 @@ const FN = { T: { T: .45, S: 1, D: .8 }, S: { T: .7, S: .4, D: 1.6 }, D: { T: 2,
 //  wk 둘째·넷째 박 세기(낮을수록 여린 박) · rub 화음음 반음 위에서 오래 울리는 음 벌점 · acc 센박에 오래 머무는 비화성음 벌점
 //  fit 선율 맞춤 비중 · flex 반 마디에서 화음을 그대로 두는 덤 · xr 반음계 음과 화음음의 거짓 관계 벌점 · thru 셋째 박 강세 경과음 봐주기
 const ENG = { 1: { wk: 1.15, rub: 0, acc: 0, fit: 1.15, flex: 0, xr: 0, thru: 0 }, 2: { wk: .95, rub: .45, acc: .3, fit: 1.5, flex: 2.5, xr: .6, thru: 1 } };
-export const ENGINE = 2;
+export const ENGINE = 3; // 3판(v43): 화음은 2판 그대로 · 편곡 성부 진행 다듬기(병행 8도·5도 줄이기)
 // 단조 진행(자연·화성단음계): VI–iv–ii°–V–i, III–VI, VII(→III) …
 function minorBase(a, b) {
   if (!a.mi || !b.mi || a.fn === 'A' || a.n6 || a.a6) return null;
@@ -877,7 +877,7 @@ export function arrange(melody, lines, key, settings, variant = 0, fixed = null)
   const chorusBar = b => !!(lines[Math.floor(b / METER.lineBars)] && lines[Math.floor(b / METER.lineBars)].chorus);
   const ens = settings.ens || ensFromInst(settings.inst);
   const pick = id => (r.parts.find(p => p.inst === id) || {}).notes;
-  const parts = ORCH.orchestrate({ melody, chords: ly.chords, key, bars, start: ly.start, end: ly.end, intro: ly.intro, sections: ly.sections, lead: ly.lead, genre: settings.genre || 'pop', mood: settings.mood || 'bright', ens, chorusBar, old: { drums: pick('drums'), bass: pick('bass') } });
+  const parts = ORCH.orchestrate({ melody, chords: ly.chords, key, bars, start: ly.start, end: ly.end, intro: ly.intro, sections: ly.sections, lead: ly.lead, genre: settings.genre || 'pop', mood: settings.mood || 'bright', ens, chorusBar, old: { drums: pick('drums'), bass: pick('bass') }, vl: (settings.eng || 1) >= 3 });
   return { chords: ly.chords, parts, bars, intro: ly.intro, sections: ly.sections };
 }
 // 곡의 틀: 전주(후렴 첫 두 마디를 악기로) · 마디 구간(Intro/Verse/Chorus) · 악보 처음과 끝
@@ -914,6 +914,25 @@ export function useOrchestrator(o) { ORCH = o; }
 export function ensFromInst(inst = ['drums', 'bass', 'keys', 'guitar']) {
   return { vocal: 4, keys: inst.includes('keys') ? 1 : 0, guitar: inst.includes('guitar') ? 1 : 0, bass: inst.includes('bass') ? 1 : 0, drums: inst.includes('drums') ? 1 : 0, flute: inst.includes('flute') ? 1 : 0, strings: inst.includes('strings') ? 3 : 0, trombone: inst.includes('brass') ? 2 : 0 };
 }
+// 3판(v43): 화음이 바뀌는 자리에서 노래와 베이스(근음)가 병행 8도·5도면 그 화음을 첫 자리바꿈(3음 베이스)으로 —
+//  학생이 고른 화음·이미 자리바꿈한 화음·첫·끝 화음은 그대로, 노래가 그 3음이면(3음 겹침) 바꾸지 않고, 바꾼 뒤 다음 화음과 새로 병행이 생겨도 그대로 둔다
+function invertForMelody(chords, mAt, lowOf, par, key, keep) {
+  const out = chords.map(c => ({ ...c })), T = (KEYS[key] || KEYS.C).tonic;
+  const dia = x => MAJOR.includes(pc(x)), bad = (x, y) => { const d = pc(y - x), dd = Math.min(d, 12 - d); return dd === 6 || (dd === 3 && (!dia(x) || !dia(y))); }; // 베이스가 셋온음·증2도(조 밖의 음과 3반음)로 뛰는 것
+  const can = (c, mel) => c.s > 0 && !keep.has(c.s) && c.b == null && ['', 'm', '7', 'maj7', 'm7'].includes(c.q) && !(mel && pc(mel.p - T) === pc(c.r + (QUAL[c.q] || QUAL['']).iv[1])); // 노래가 그 3음이면 3음을 겹치지 않게 그대로
+  const inv1 = c => ({ ...c, b: pc(c.r + (QUAL[c.q] || QUAL['']).iv[1]) });
+  const pairOk = (x, y, m0, m1) => !(m1 && m1.s === y.s && par(m0, lowOf(x), m1, lowOf(y))) && !bad(bassOf(x, T) - T, bassOf(y, T) - T); // x→y 사이 병행·나쁜 뜀이 없나
+  for (let i = 1; i < out.length - 1; i++) {
+    const a = out[i - 1], c = out[i], nx = out[i + 1];
+    const m0 = mAt(c.s - 1), m1 = mAt(c.s);
+    if (!m1 || m1.s !== c.s || !par(m0, lowOf(a), m1, lowOf(c))) continue;
+    const mN = mAt(nx.s), mA0 = i >= 2 ? mAt(a.s - 1) : null, mA = mAt(a.s);
+    // ① 이 화음을 첫 자리바꿈으로 ② 안 되면 앞 화음을 첫 자리바꿈으로(예: IV→V에 노래 1→2 — IV6→V)
+    if (can(c, m1)) { const x = inv1(c); if (pairOk(a, x, m0, m1) && pairOk(x, nx, m1, mN)) { out[i] = makeChord(x.r, x.q, x.s, x.d, key, x); continue; } }
+    if (can(a, mA) && (i < 2 || true)) { const x = inv1(a); if (pairOk(x, c, m0, m1) && (i < 2 || pairOk(out[i - 2], x, mA0, mA))) out[i - 1] = makeChord(x.r, x.q, x.s, x.d, key, x); }
+  }
+  return out;
+}
 function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
   const k = KEYS[key] || KEYS.C;
   const { genre = 'pop', mood = 'bright', inst = ['drums', 'bass', 'keys', 'guitar'] } = settings;
@@ -927,6 +946,11 @@ function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
     const cover = (a, b) => fx.some(f => f.s < b && a < f.s + f.d);
     chords = [...fx, ...chords.filter(c => !cover(c.s, c.s + c.d))].sort((a, b) => a.s - b.s);
   }
+  // 3판(v43): 노래와 베이스가 같은 방향으로 8도·5도를 이어 가지 않게(바깥 성부 진행)
+  const mAt = s => { let r = null; for (const n of melody) if (n.p != null && n.s <= s && s < n.s + n.d) r = n; return r; };
+  const lowOf = c => 28 + pc(bassOf(c, k.tonic) - 4); // 베이스기타가 치는 근음(E1~D♯2)
+  const parMB = (m0, b0, m1, b1) => { if (!m0 || !m1 || m0 === m1) return false; const i0 = pc(m0.p - b0), i1 = pc(m1.p - b1), dm = m1.p - m0.p, db = b1 - b0; return i0 === i1 && (i0 === 0 || i0 === 7) && dm !== 0 && db !== 0 && Math.sign(dm) === Math.sign(db); };
+  if (eng >= 3) chords = invertForMelody(chords, mAt, lowOf, parMB, key, new Set((fixed || []).map(f => f.s)));
   const chorusBar = b => lines[Math.floor(b / METER.lineBars)] && lines[Math.floor(b / METER.lineBars)].chorus;
   const four = is44(), GS = groupSplit, BT = beatStarts(), GT = groupStarts();
   // 화음 구간 [c.s, c.s+c.d) 안의 박 시작(마디 기준 자리) — [구간 안 자리, 박 길이, 묶음 첫 박인가]
@@ -953,7 +977,11 @@ function arrangeOld(melody, lines, key, settings, variant, fixed, bars) {
       const root = bassOf(c, k.tonic);
       if (id === 'bass') {
         const R = 36 + pc(root - 0); const r = R < 40 ? R + 12 : R; const low = r - 12 >= 28 ? r - 12 : r;
-        const tt = chordTones(c, k.tonic), fpc = c.b != null && pc(c.b) !== pc(c.r) ? tt[0] : tt[2], fifth = low + (pc(fpc - low) || 7); // 5음(자리바꿈이면 뿌리)
+        const tt = chordTones(c, k.tonic), fpc = c.b != null && pc(c.b) !== pc(c.r) ? tt[0] : tt[2]; let fifth = low + (pc(fpc - low) || 7); // 5음(자리바꿈이면 뿌리)
+        if (eng >= 3 && c.d >= 16 && four) { // 3판: 셋째 박 5음이 노래와 병행 8도·5도면 다른 화음음(3음·뿌리)으로, 그것도 걸리면 근음 그대로
+          const s3 = c.s + 8, m3 = mAt(s3), m0 = mAt(c.s + 6) && mAt(c.s + 6).s === c.s + 6 ? mAt(c.s + 6) : mAt(c.s);
+          if (m3 && m3.s === s3 && parMB(m0, low, m3, fifth)) fifth = [...tt.slice(0, 3).map(x => low + (pc(x - low) || 12)).filter(p => p !== fifth && p !== low + 12), low].find(p => !parMB(m0, low, m3, p)) ?? low;
+        }
         if (lastBar) { notes.push({ p: low, s: c.s, d: c.d }); continue; }
         if (genre === 'dance') { for (let u = 2; u < c.d; u += 4) notes.push({ p: u % 8 === 6 ? low + 12 : low, s: c.s + u, d: 2 }); continue; }
         if (genre === 'hiphop') { [[0, 6, low], [7, 3, low], [10, 4, fifth]].forEach(([u, d, p]) => { if (u < c.d) notes.push({ p, s: c.s + u, d: Math.min(d, c.d - u) }); }); continue; }
