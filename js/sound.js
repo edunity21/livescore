@@ -1,5 +1,5 @@
-// LIVE SCORE · 소리 — 내장 신시사이저, 메트로놈, 재생, WAV 만들기 (인터넷 음원 없이)
-import { BAR } from './core.js?v=56';
+// LIVE SCORE · 소리 — 실제 악기 샘플(snd/, v57) + 내장 신시사이저(샘플을 아직 못 불러왔거나 끈 때), 메트로놈, 재생, WAV 만들기
+import { BAR } from './core.js?v=57';
 
 let ctx = null, master = null;
 export function audio() {
@@ -18,8 +18,92 @@ function makeBus(c) {
   comp.threshold.value = -14; comp.ratio.value = 3;
   const g = c.createGain(); g.gain.value = .8;
   g.connect(comp); comp.connect(c.destination);
+  // v57: 작은 방 울림(잔향) — 실제 악기 샘플이 한 공간에서 함께 울리게(임펄스는 계산으로, 파일 없음)
+  try { const cv = c.createConvolver(); cv.buffer = roomIR(c); const wet = c.createGain(); wet.gain.value = .16; g.connect(cv); cv.connect(wet); wet.connect(comp); } catch (e) { }
   return g;
 }
+function roomIR(c) {
+  const sr = c.sampleRate, n = Math.round(sr * 1.6), ch = c.destination && c.destination.channelCount >= 2 ? 2 : 1, b = c.createBuffer(ch, n, sr);
+  for (let k = 0; k < ch; k++) { const d = b.getChannelData(k); let seed = 1234 + k * 77; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; d[i] = ((seed / 2147483647) * 2 - 1) * Math.pow(1 - i / n, 2.6) * (i < sr * .012 ? i / (sr * .012) : 1); } }
+  return b;
+}
+
+// ── 실제 악기 샘플(v57) ── snd/<이름>/<MIDI 번호>.mp3 · 3반음 간격(MIDI 번호가 3의 배수) · 사이 음은 재생 속도로 ±1반음
+//  gain: 내장 소리와 비슷한 크기로(같은 음을 둘로 그려 RMS를 견줘 맞춤) · rel: 손을 뗀 뒤 사라지는 시간 · sus: 길게 끄는 악기(샘플보다 긴 음은 가운데를 되풀이) · 출처는 snd/CREDITS.md
+const SAMP = {
+  piano: { lo: 21, hi: 108, gain: 1.4, rel: .25 }, bass: { lo: 24, hi: 63, gain: 1.4, rel: .08 }, guitar: { lo: 39, hi: 87, gain: 0.4, rel: .1 },
+  dist: { lo: 39, hi: 87, gain: 0.3, rel: .08 }, aguitar: { lo: 39, hi: 87, gain: 0.4, rel: .12 }, uke: { lo: 54, hi: 87, gain: 0.46, rel: .12 },
+  strings: { lo: 36, hi: 99, gain: 0.32, rel: .35, sus: 1, att: .08 }, flute: { lo: 60, hi: 99, gain: 0.55, rel: .12, sus: 1, att: .03 },
+  recorder: { lo: 60, hi: 99, gain: 0.43, rel: .1, sus: 1, att: .02 }, clarinet: { lo: 48, hi: 90, gain: 0.31, rel: .1, sus: 1, att: .02 },
+  oboe: { lo: 57, hi: 93, gain: 0.43, rel: .1, sus: 1, att: .02 }, bassoon: { lo: 33, hi: 72, gain: 0.45, rel: .1, sus: 1, att: .02 },
+  sax: { lo: 48, hi: 84, gain: 0.17, rel: .1, sus: 1, att: .02 }, trumpet: { lo: 51, hi: 87, gain: 0.36, rel: .1, sus: 1, att: .02 },
+  trombone: { lo: 36, hi: 75, gain: 0.18, rel: .12, sus: 1, att: .03 }, horn: { lo: 36, hi: 78, gain: 0.24, rel: .15, sus: 1, att: .04 },
+  violin: { lo: 54, hi: 99, gain: 0.25, rel: .18, sus: 1, att: .05 }, viola: { lo: 48, hi: 87, gain: 0.28, rel: .18, sus: 1, att: .05 },
+  cello: { lo: 33, hi: 75, gain: 0.22, rel: .2, sus: 1, att: .05 }, contrabass: { lo: 24, hi: 60, gain: 0.2, rel: .2, sus: 1, att: .05 },
+  mallet: { lo: 60, hi: 99, gain: 0.85, rel: .3 }, harp: { lo: 24, hi: 99, gain: 0.5, rel: .4 }, timp: { lo: 36, hi: 60, gain: 1.6, rel: .5 },
+  voice: { lo: 45, hi: 87, gain: 1.0, rel: .12, sus: 1, att: .04 },
+};
+// 재생 소리 이름 → 샘플(같은 소리 안에서 GM 악기 번호로 고른다: 클라리넷·오보에·바순, 트롬본·호른 …)
+function sampOf(inst, gm) {
+  switch (inst) {
+    case 'keys': return 'piano'; case 'bass': return 'bass'; case 'guitar': return gm === 29 || gm === 30 ? 'dist' : gm === 25 ? 'aguitar' : 'guitar';
+    case 'uke': return 'uke'; case 'strings': return 'strings'; case 'flute': return 'flute'; case 'recorder': return 'recorder';
+    case 'reed': return gm === 68 ? 'oboe' : gm === 70 ? 'bassoon' : 'clarinet'; case 'sax': return 'sax'; case 'trumpet': return 'trumpet';
+    case 'brass': return gm === 60 ? 'horn' : 'trombone'; case 'violin': return gm === 41 ? 'viola' : 'violin'; case 'cello': return gm === 43 ? 'contrabass' : 'cello';
+    case 'mallet': return 'mallet'; case 'harp': return 'harp'; case 'timp': return 'timp'; case 'voice': return 'voice';
+  }
+  return null;
+}
+const SBUF = new Map(); // 이름 → Map(MIDI · 드럼 이름 → AudioBuffer)
+const SLOAD = new Map(); // 이름 → Promise
+let SAMPLES_ON = true;
+try { SAMPLES_ON = localStorage.getItem('livescore-synth') !== '1'; } catch (e) { }
+export function useSamples(on) { SAMPLES_ON = !!on; try { localStorage.setItem('livescore-synth', on ? '0' : '1'); } catch (e) { } }
+export const samplesOn = () => SAMPLES_ON;
+const sampleBase = () => new URL('../snd/', import.meta.url).href;
+function loadSet(name) {
+  if (SLOAD.has(name)) return SLOAD.get(name);
+  const c = audio();
+  const get = async (key, file, m) => { try { const r = await fetch(sampleBase() + file); if (r.ok) m.set(key, await c.decodeAudioData(await r.arrayBuffer())); } catch (e) { } };
+  const pr = (async () => {
+    const m = new Map();
+    if (name === 'drums') await Promise.all(Object.keys(DKIT).map(k => get(k, 'drums/' + k + '.mp3', m)));
+    else { const S = SAMP[name]; if (!S) return; const ps = []; for (let p = S.lo; p <= S.hi; p++) if (p % 3 === 0) ps.push(p); await Promise.all(ps.map(p => get(p, name + '/' + p + '.mp3', m))); }
+    if (m.size) SBUF.set(name, m);
+  })();
+  SLOAD.set(name, pr); return pr;
+}
+const needOf = tracks => { const need = new Set(); tracks.forEach(t => { if (t.inst === 'drum') need.add('drums'); else { const n = sampOf(t.inst, t.gm); if (n) need.add(n); } }); return [...need]; };
+// 곡에 쓰인 악기 샘플을 미리 불러온다(재생·음원 만들기 전) — 이미 불러온 것은 바로
+export function prepare(tracks) { return SAMPLES_ON ? Promise.all(needOf(tracks).map(loadSet)) : Promise.resolve(); }
+const readyAll = tracks => !SAMPLES_ON || needOf(tracks).every(n => SBUF.has(n));
+function sampleVoice(c, out, name, p, t, dur, vel) {
+  const S = SAMP[name], B = SBUF.get(name); if (!S || !B) return false;
+  let m0 = Math.max(S.lo, Math.min(S.hi, 3 * Math.round(p / 3)));
+  if (!B.has(m0)) { let best = null; B.forEach((_, k) => { if (best == null || Math.abs(k - p) < Math.abs(best - p)) best = k; }); if (best == null) return false; m0 = best; }
+  const buf = B.get(m0), rate = Math.pow(2, (p - m0) / 12);
+  const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+  const g = c.createGain(); src.connect(g); g.connect(out);
+  const peak = vel * S.gain, att = S.att || .004, avail = buf.duration / rate - .35;
+  if (S.sus && dur > avail && buf.duration > 2.4) { const f0 = 440 * Math.pow(2, (m0 - 69) / 12), k = Math.max(1, Math.round(f0)); src.loop = true; src.loopStart = 1; src.loopEnd = 1 + k / f0; } // 샘플보다 긴 음: 가운데 1초(파형 주기에 맞춰)를 되풀이
+  const end = t + Math.max(att, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + att);
+  g.gain.setValueAtTime(peak, end); g.gain.setTargetAtTime(0, end, S.rel / 3);
+  src.start(t); src.stop(end + S.rel * 2 + .05);
+  src.onended = () => { try { g.disconnect(); } catch (e) { } };
+  return { stop: (at) => { const s = at ?? c.currentTime; g.gain.cancelScheduledValues(s); g.gain.setTargetAtTime(0, s, S.rel / 3); try { src.stop(s + S.rel * 2 + .05); } catch (e) { } } }; // 건반에서 손을 떼면
+}
+// 드럼 샘플: 북마다 소리 세기
+const DKIT = { kick: .95, snare: .8, hat: .55, ohat: .4, crash: .45, ride: .6, tom: .85, ltom: .85 };
+const DNUM = { 35: 'kick', 36: 'kick', 37: 'snare', 38: 'snare', 40: 'snare', 42: 'hat', 44: 'hat', 46: 'ohat', 49: 'crash', 52: 'crash', 55: 'crash', 57: 'crash', 51: 'ride', 53: 'ride', 59: 'ride', 45: 'tom', 47: 'tom', 48: 'tom', 50: 'tom', 41: 'ltom', 43: 'ltom' };
+function sampleDrum(c, out, p, t, vel) {
+  const B = SBUF.get('drums'), k = DNUM[p]; if (!B || !k || !B.has(k)) return false;
+  const src = c.createBufferSource(); src.buffer = B.get(k);
+  const g = c.createGain(); g.gain.value = DKIT[k] * vel; src.connect(g); g.connect(out);
+  src.start(t); src.onended = () => { try { g.disconnect(); } catch (e) { } };
+  return true;
+}
+
 export const mtof = p => 440 * Math.pow(2, (p - 69) / 12);
 
 let noiseBuf = null;
@@ -32,7 +116,8 @@ function noise(c) {
 }
 
 // 악기 한 음 — t: 시작(초), dur: 길이(초), vel 0~1
-export function voice(c, out, inst, p, t, dur, vel = .8) {
+export function voice(c, out, inst, p, t, dur, vel = .8, gm = null) {
+  if (SAMPLES_ON && inst !== 'drum' && inst !== 'click') { const nm = sampOf(inst, gm); if (nm) { const h = sampleVoice(c, out, nm, p, t, dur, vel); if (h) return h; loadSet(nm); } }
   const g = c.createGain();
   g.connect(out);
   const f = mtof(p);
@@ -137,6 +222,7 @@ export function voice(c, out, inst, p, t, dur, vel = .8) {
 }
 
 function drum(c, out, p, t, vel) {
+  if (SAMPLES_ON) { if (sampleDrum(c, out, p, t, vel)) return; loadSet('drums'); }
   const g = c.createGain(); g.connect(out);
   if (p === 36 || p === 35) { // 큰북
     const o = c.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + .14);
@@ -176,7 +262,7 @@ function drum(c, out, p, t, vel) {
 // 건반 소리(실시간 연주)
 const held = new Map();
 export function noteOn(p, vel = 100) {
-  const c = audio();
+  const c = audio(); if (SAMPLES_ON) loadSet('piano');
   noteOff(p);
   held.set(p, voice(c, master, 'keys', p, c.currentTime, 30, Math.max(.25, vel / 127)));
 }
@@ -221,7 +307,7 @@ function playOne(c, out, e, tempo, t0, from, to, clip = true, warp = null) {
   const v1 = vol * (art.includes('marc') ? 1.45 : art.includes('acc') ? 1.32 : 1);
   const d = (warp ? warp(n.s + len) - warp(n.s) : len * u) * (tr.inst === 'voice' ? .96 : .92) * lenK;
   if (tr.inst === 'drum') (n.kit || [n.k || 'x']).forEach(k => drum(c, out, DRUMP[k] ?? n.p, t, v1));
-  else (n.chord || [n.p]).forEach(p => voice(c, out, tr.inst, p, t, d, v1));
+  else (n.chord || [n.p]).forEach(p => voice(c, out, tr.inst, p, t, d, v1, tr.gm));
   return t + d;
 }
 export function schedule(c, out, tracks, tempo, t0, from = 0, to = Infinity, clip = true) {
@@ -240,17 +326,24 @@ export function play(tracks, tempo, opts = {}) {
   const from = opts.from ?? Math.min(0, ...tracks.map(t => t.notes.reduce((a, n) => Math.min(a, n.s), 0))), to = opts.to ?? Infinity; // 전주·못갖춘마디(음수 자리)부터
   const ev = flatten(tracks, from, to), u = 60 / tempo / 4, warp = opts.warp || null;
   const endU = ev.reduce((a, e) => Math.max(a, Math.min(e.n.s + e.n.d, to)), from);
-  const t0 = c.currentTime + .12, at = s => warp ? warp(s) - warp(from) : (s - from) * u;
+  const at = s => warp ? warp(s) - warp(from) : (s - from) * u;
   const len = Math.max(at(endU), to === Infinity ? 0 : at(to));
-  const me = { bus, t0, from, tempo, len, onend: opts.onend, i: 0, pump: null };
+  const me = { bus, t0: Infinity, from, tempo, len, onend: opts.onend, i: 0, pump: null };
   const pump = () => {
     if (playing !== me) return;
     const horizon = c.currentTime + 1.5;
-    while (me.i < ev.length && t0 + at(ev[me.i].n.s) < horizon) { playOne(c, bus, ev[me.i], tempo, t0, from, to, true, warp); me.i++; }
+    while (me.i < ev.length && me.t0 + at(ev[me.i].n.s) < horizon) { playOne(c, bus, ev[me.i], tempo, me.t0, from, to, true, warp); me.i++; }
     if (me.i < ev.length) me.pump = setTimeout(pump, 200);
   };
-  playing = me; pump();
-  me.timer = setTimeout(() => { if (playing === me) { playing = null; opts.onend && opts.onend(); } }, (len + .4) * 1000);
+  const go = () => {
+    if (playing !== me) return;
+    window.dispatchEvent(new CustomEvent('ls-sound-loading', { detail: false }));
+    me.t0 = c.currentTime + .12; pump();
+    me.timer = setTimeout(() => { if (playing === me) { playing = null; opts.onend && opts.onend(); } }, (len + .4) * 1000);
+  };
+  playing = me;
+  // v57: 실제 악기 샘플을 아직 못 불러왔으면 불러온 뒤(길어야 8초 — 그래도 안 되면 내장 소리로) 시작
+  if (readyAll(tracks)) go(); else { window.dispatchEvent(new CustomEvent('ls-sound-loading', { detail: true })); Promise.race([prepare(tracks), new Promise(r => setTimeout(r, 8000))]).then(go); }
   return me;
 }
 export function stop() {
@@ -265,6 +358,7 @@ export function stop() {
 export function position() { // 지금 재생 위치(16분음표 단위)
   if (!playing) return null;
   const c = audio();
+  if (!(playing.t0 <= c.currentTime)) return playing.from; // 소리를 불러오는 중
   return playing.from + (c.currentTime - playing.t0) / (60 / playing.tempo / 4);
 }
 export const isPlaying = () => !!playing;
@@ -273,6 +367,7 @@ export const isPlaying = () => !!playing;
 // 곡 전체를 한 번에 그리면 음이 많은 곡(수노 스템 등)은 몇 분이 걸려도 끝나지 않는다.
 // → 약 6초씩 잘라 따로 그린 뒤 이어 붙인다. onProgress(0~1)로 진행률을 알린다.
 async function renderMix(tracks, tempo, units, onProgress) {
+  await prepare(tracks); // v57: 쓰인 악기 샘플을 먼저
   const sr = 44100, u = 60 / tempo / 4, lead = .05;
   const total = Math.ceil((units * u + 1.5 + lead) * sr);
   const L = new Float32Array(total); // 내장 악기는 좌우가 같아 한 채널(모노)로 그린다

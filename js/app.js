@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=56';
-import * as SND from './sound.js?v=56';
-import * as MIDI from './midi.js?v=56';
-import * as SC from './score.js?v=56';
-import * as HUM from './hum.js?v=56';
+import * as C from './core.js?v=57';
+import * as SND from './sound.js?v=57';
+import * as MIDI from './midi.js?v=57';
+import * as SC from './score.js?v=57';
+import * as HUM from './hum.js?v=57';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=56';
-import * as PLUS from './plus.js?v=56';
-import * as ORCH from './orch.js?v=56';
-import * as CAM from './cam.js?v=56';
-import * as A2S from './a2s.js?v=56';
-import * as A2Q from './a2q.js?v=56';
-import * as MXL from './mxl.js?v=56';
+import { createEditor, activeEditor } from './editor.js?v=57';
+import * as PLUS from './plus.js?v=57';
+import * as ORCH from './orch.js?v=57';
+import * as CAM from './cam.js?v=57';
+import * as A2S from './a2s.js?v=57';
+import * as A2Q from './a2q.js?v=57';
+import * as MXL from './mxl.js?v=57';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -151,6 +151,10 @@ const chosen = () => S.arr.versions.find(v => v.id === S.arr.chosen) || null;
 const vlab = v => (v && v.source === 'suno' ? 'AI' : '편곡');
 const roleName = r => (S.roles[r] ? `${ROLE[r]}(${S.roles[r]})` : ROLE[r]);
 
+// 재생 소리(v57): 실제 악기 샘플 ↔ 내장 소리 · 샘플을 불러오는 동안 알림
+function sndLabel() { const b = $('#sndAct'); if (b) b.textContent = SND.samplesOn() ? '재생 소리: 실제 악기 샘플 ✓ (누르면 내장 소리)' : '재생 소리: 내장 소리 (누르면 실제 악기 샘플)'; }
+window.addEventListener('ls-sound-loading', e => { if (e.detail) toast('실제 악기 소리를 불러오는 중… (처음 한 번만)'); });
+setTimeout(sndLabel, 0);
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
@@ -187,7 +191,7 @@ function playWith(btn, tracks, opts = {}) {
 function verTracks(v, vocal) {
   const tr = [];
   if (vocal && !S.arr.vmute) tr.push({ inst: 'voice', notes: vocal, vol: .85 * (S.arr.vvol ?? 1) });
-  if (v) v.parts.forEach(p => { if (!p.mute) tr.push({ inst: SND.soundOf(p.inst), notes: p.notes, vol: (p.inst === 'drums' ? .7 : .45) * (p.vol ?? 1) }); });
+  if (v) v.parts.forEach(p => { if (!p.mute) tr.push({ inst: SND.soundOf(p.inst), gm: p.gm, notes: p.notes, vol: (p.inst === 'drums' ? .7 : .45) * (p.vol ?? 1) }); });
   return tr;
 }
 let raf = null;
@@ -349,6 +353,7 @@ document.addEventListener('click', e => {
   const a = b.dataset.act;
   if (a === 'snap') { const ok = PLUS.snapSave(S, `${U.step}단계 · 직접 기록`); toast(ok ? '지금 상태를 작업 기록에 남겼어요' : '저장 공간이 부족해 기록하지 못했어요'); }
   if (a === 'snaps') snapUI();
+  if (a === 'snd') { SND.useSamples(!SND.samplesOn()); sndLabel(); toast(SND.samplesOn() ? '재생 소리를 실제 악기 샘플로 바꿨어요' : '재생 소리를 내장 소리(가벼움)로 바꿨어요'); }
   if (a === 'new') ask('지금 곡을 지우고 새 창작곡을 시작할까요? 지금 곡은 작업 기록에 남겨 둡니다.', () => { autoSnap('새 곡 시작 전'); S = blank(); U.hist = []; save(); fillSetup(); go(1); toast('새 창작곡을 시작해요'); }, '새로 시작');
   if (a === 'demo') { const doit = () => { autoSnap('예시곡 불러오기 전'); loadDemo(); toast('예시곡 「우리들의 아침」을 불러왔어요'); go(2); }; (S.melody.length || S.lyrics.some(l => l.text)) ? ask('지금 곡 대신 예시곡을 불러올까요?', doit, '불러오기') : doit(); }
   if (a === 'save') { download(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }), fileBase() + '.livescore.json'); }
