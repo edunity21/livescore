@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스템 분리 · LIVE SCORE</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="app.css?v=58">
+<style>
+body{padding-bottom:48px}
+.s-main{max-width:calc(var(--wide) + var(--pad)*2);margin:0 auto;padding:26px var(--pad)}
+.s-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.s-head h1{font-size:30px;letter-spacing:-.03em}
+.s-head p{color:var(--ink-2);margin-top:6px;max-width:720px;line-height:1.6}
+.s-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+.s-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;border:2px dashed #cfc8bb;border-radius:var(--r-lg);padding:24px;background:var(--surface);text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.s-drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.s-drop input{display:none}.s-drop b{font-size:17px}.s-drop span{color:var(--mute);font-size:14px}
+.s-file{margin-top:10px;font-size:14px;color:var(--ink-2)}
+.s-opts{display:flex;flex-direction:column;gap:9px;margin:4px 0 14px}
+.s-opt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);cursor:pointer}
+.s-opt input{margin-top:4px}.s-opt b{display:block;font-size:14.5px}.s-opt small{color:var(--mute);font-size:12.5px;line-height:1.5}
+.s-opt:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+.s-env{font-size:12.5px;color:var(--mute);line-height:1.6;margin-top:10px}
+.s-prog{margin-top:14px;display:none}.s-prog.on{display:block}
+.s-bar{height:10px;border-radius:999px;background:var(--line-2);overflow:hidden}.s-bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .3s}
+.s-prog p{font-size:13.5px;margin-top:7px;color:var(--ink-2)}
+.s-mix{margin-top:18px;display:none}.s-mix.on{display:block}
+.s-tr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.s-pos{flex:1 1 240px;accent-color:var(--brand)}
+.s-time{font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--ink-2);min-width:92px}
+.s-row{display:grid;grid-template-columns:150px 1fr 70px 70px 130px 150px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line-2)}
+.s-row b{font-size:14.5px}.s-row small{display:block;color:var(--mute);font-size:11.5px}
+.s-row canvas{width:100%;height:38px;border-radius:7px;background:var(--surface-2)}
+.s-row input[type=range]{accent-color:var(--brand);width:100%}
+.s-row .tog{font:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 0;cursor:pointer}
+.s-row .tog.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.s-row .dl{display:flex;gap:6px}
+.s-row.vox b{color:var(--brand)}
+.s-next{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.s-note{font-size:12.5px;color:var(--mute);line-height:1.6;margin-top:14px}
+@media (max-width:900px){.s-grid{grid-template-columns:1fr}.s-row{grid-template-columns:1fr 1fr;}.s-row canvas{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main class="s-main">
+  <div class="s-head">
+    <div>
+      <p class="kicker">LIVE SCORE · 도구</p>
+      <h1>스템 분리</h1>
+      <p>완성곡 MP3를 <b>보컬 · 드럼 · 베이스 · 나머지 악기</b>(6트랙은 + 기타 · 피아노)로 나눠요. 모두 이 브라우저 안에서 계산하고, 음원은 어디에도 올라가지 않아요. 나눈 보컬로 <b>음원으로 악보 만들기</b>를 하면 선율을 더 잘 찾아요.</p>
+    </div>
+    <a class="btn ghost" href="./">← 실시간 악보로</a>
+  </div>
+
+  <div class="s-grid">
+    <section class="card">
+      <h2>1 · 음원 고르기</h2>
+      <label class="s-drop" id="drop"><input type="file" id="file" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*"><b>MP3 · WAV 파일을 놓거나 눌러서 고르기</b><span>수노 무료 곡도 OK · 5분 이하 권장</span></label>
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" type="button" id="sample">📦 실습 자료 「우리들의 아침」(36초)으로 해 보기</button></div>
+      <p class="s-file" id="fileInfo"></p>
+    </section>
+    <section class="card">
+      <h2>2 · 나누는 방법</h2>
+      <div class="s-opts" id="models"></div>
+      <button class="btn" type="button" id="go" disabled>✂️ 스템 나누기</button>
+      <button class="btn ghost" type="button" id="cancel" hidden>그만하기</button>
+      <p class="s-env" id="env"></p>
+      <div class="s-prog" id="prog"><div class="s-bar"><i id="bar"></i></div><p id="msg"></p></div>
+    </section>
+  </div>
+
+  <section class="card s-mix" id="mix">
+    <h2>3 · 듣고 받기</h2>
+    <div class="s-tr"><button class="btn sm" type="button" id="play">▶ 듣기</button><button class="btn ghost sm" type="button" id="stop">■</button><input type="range" class="s-pos" id="pos" min="0" max="1000" value="0"><span class="s-time" id="time">0:00 / 0:00</span></div>
+    <div id="rows"></div>
+    <div class="s-next">
+      <button class="btn" type="button" id="toScore">🎼 보컬로 악보 만들기 (실시간 악보로)</button>
+      <button class="btn ghost" type="button" id="zipAll">모든 스템 MP3 받기</button>
+    </div>
+    <p class="s-note" id="lic"></p>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="lib/lame.min.js?v=58"></script>
+<script type="module" src="js/stems.js?v=58"></script>
+</body>
+</html>

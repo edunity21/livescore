@@ -87,6 +87,16 @@
 - ÷2 · ×2 · 반 박은 찾은 박을 따라 다시 계산(빠르기가 흔들리는 곡도 밀리지 않음) · 간주 표시 없이 빈 줄로만 연을 나눈 가사도 노래 구간에 맞춰 나눔
 - MIDI를 완성곡 칸에 넣어도 노래 칸으로 · 소리로 열 수 없는 파일은 이름을 들어 알려 줌(예전: ‘Unable to decode audio data’)
 
+## 스템 분리 (v58)
+
+메뉴 → **스템 분리**(stems.html). 완성곡 MP3를 브라우저 안에서 보컬 · 드럼 · 베이스 · 나머지(6트랙은 + 기타 · 피아노)로 나눈다. 음원은 컴퓨터 밖으로 나가지 않는다. 수노 무료 계정은 스템 받기가 없어서, 무료 곡도 보컬·반주(MR)를 얻는 길.
+
+- **모델 3가지** — 4트랙 HTDemucs(약 85MB, 추천) · 6트랙 HTDemucs 6s(약 56MB) · 빠르게 4트랙 SCNet small(약 27MB). 처음 한 번 Hugging Face에서 받아 브라우저에 저장, 다음부터 바로.
+- **계산** — WebGPU가 되는 브라우저는 그래픽 장치로(3분 곡 보통 1~3분), 안 되면 CPU로(10분 넘게 — '빠르게' 권장). 진행률·그만하기.
+- **듣고 받기** — 스템마다 파형 · 솔로 · 끄기 · 크기, 함께 재생·탐색, 스템마다 MP3(192k)·WAV, 반주(MR = 보컬을 뺀 스템의 합), 모든 스템 MP3 한꺼번에.
+- **악보로** — '보컬로 악보 만들기'를 누르면 원곡 + 나눈 보컬을 실시간 악보의 '음원으로 악보 만들기'에 바로 넣어 연다(노래 스템이 있으면 선율을 더 잘 찾는다). 음원 악보 만들기 창에도 '스템이 없으면 스템 분리' 안내.
+- **쓴 도구** — [unblend](https://github.com/Ryan5453/unblend)(MIT) + [onnxruntime-web](https://github.com/microsoft/onnxruntime) 1.26.0(MIT, .wasm은 jsDelivr) — lib/unblend/NOTICE.md. 모델 가중치는 저장소에 없고 라이선스 표시가 없어('unlicensed') 수업·연구용으로 쓴다.
+
 ## 실제 악기 샘플로 재생 (v57)
 
 내장 신시사이저(발진기) 소리 대신 실제 악기를 녹음한 샘플로 듣고, MP3·WAV도 그 소리로 만든다.
@@ -229,6 +239,7 @@ v47·v48은 여린내기 글자를 낱말로 정해(첫 낱말이 여린내기�
 - [Pretendard](https://github.com/orioncactus/pretendard) — 글꼴 (OFL)
 - [Basic Pitch](https://github.com/spotify/basic-pitch-ts) — 음원에서 음 찾기 모델 (Apache-2.0, Spotify · lib/basic-pitch/)
 - [TensorFlow.js](https://github.com/tensorflow/tfjs) — 브라우저 안 모델 실행 (Apache-2.0, lib/tf.min.js)
+- [unblend](https://github.com/Ryan5453/unblend) — 브라우저 안 스템 분리 (MIT, lib/unblend/) · [onnxruntime-web](https://github.com/microsoft/onnxruntime) (MIT, Microsoft)
 - 악기 샘플(snd/, v57) — Salamander Grand Piano(Alexander Holm, CC BY 3.0) · FluidR3_GM 사운드폰트(Frank Wen, CC BY 3.0, [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)) · Virtuosity Drums(Versilian Studios, CC0) — 자세히는 snd/CREDITS.md
 
 2026 수업나눔페스타 · 전남중등음악사랑연구회

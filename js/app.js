@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=57';
-import * as SND from './sound.js?v=57';
-import * as MIDI from './midi.js?v=57';
-import * as SC from './score.js?v=57';
-import * as HUM from './hum.js?v=57';
+import * as C from './core.js?v=58';
+import * as SND from './sound.js?v=58';
+import * as MIDI from './midi.js?v=58';
+import * as SC from './score.js?v=58';
+import * as HUM from './hum.js?v=58';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=57';
-import * as PLUS from './plus.js?v=57';
-import * as ORCH from './orch.js?v=57';
-import * as CAM from './cam.js?v=57';
-import * as A2S from './a2s.js?v=57';
-import * as A2Q from './a2q.js?v=57';
-import * as MXL from './mxl.js?v=57';
+import { createEditor, activeEditor } from './editor.js?v=58';
+import * as PLUS from './plus.js?v=58';
+import * as ORCH from './orch.js?v=58';
+import * as CAM from './cam.js?v=58';
+import * as A2S from './a2s.js?v=58';
+import * as A2Q from './a2q.js?v=58';
+import * as MXL from './mxl.js?v=58';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2929,6 +2929,19 @@ window.__ls = { S: () => S, U, go, C, SC, MIDI, SND, loadDemo: () => { loadDemo(
 // ── 음원(MP3)으로 악보 만들기 ── 노래 선율 찾기(Basic Pitch, 이 기기 안에서) → 박·조 → 가사 붙이기 → 새 곡
 const A2 = { mix: null, vox: null, midi: null, tag: null, res: null, song: null, src: null };
 function a2sOpen() { libUI(); $('#a2sDlg').showModal(); }
+// 스템 분리(stems.html)에서 넘어오면(v58): 원곡 + 나눈 보컬을 '음원으로 악보 만들기'에 넣어 연다
+(async () => {
+  if (!/[?&]from=stems\b/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  try {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('livescore-handoff', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const rec = await new Promise(res => { const q = db.transaction('files').objectStore('files').get('stems'); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    if (!rec || !rec.vox) return;
+    db.transaction('files', 'readwrite').objectStore('files').delete('stems');
+    a2sOpen(); if (rec.mix) await a2sSet(rec.mix, 'mix'); await a2sSet(rec.vox, 'vox');
+    toast('스템 분리에서 나눈 보컬을 넣었어요 — 가사를 붙여 넣고 악보를 만들어요');
+  } catch (e) { toast('스템 분리에서 넘긴 음원을 열지 못했어요'); }
+})();
 (() => { const sel = $('#a2sMeter'); if (sel) sel.innerHTML = '<option value="auto">자동(박자 찾기)</option>' + Object.entries(C.METER_KINDS).map(([k, nm]) => `<optgroup label="${nm}">${Object.keys(C.METERS).filter(m => C.METERS[m].kind === k).map(m => `<option value="${m}">${C.meterLabel(m)}</option>`).join('')}</optgroup>`).join(''); })();
 $('#a2sX').onclick = () => { a2sStop(); $('#a2sDlg').close(); };
 const a2sVocal = n => { const s = (MIDI.stemName(n) || n).toLowerCase(); return /vocal|voice|vox|lead|melody|보컬|노래/.test(s) && !/backing|harmony|백보컬|코러스/.test(s); };
