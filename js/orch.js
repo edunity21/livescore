@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts, baseGenre, baseMood } from './core.js?v=55';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts, baseGenre, baseMood } from './core.js?v=56';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -288,7 +288,7 @@ export function orchestrate(o) {
   const kindAt = s => kindOf(secOf(sections, s).name);
   const parts = [];
   // 셈여림: 구간이 바뀔 때만(같으면 다시 쓰지 않는다)
-  const dynFor = (role) => { const out = []; let last = null; sections.forEach(x => { const k = kindOf(x.name); const m = k === 'intro' ? (role === 'lead' ? 'mf' : 'mp') : k === 'chorus' ? 'mf' : 'mp'; if (m !== last) { out.push({ s: x.s, m }); last = m; } }); return out; };
+  const dynFor = (role) => { const out = []; let last = null; if (E8) { const LV = { 1: 'p', 2: 'mp', 3: 'mf', 4: 'mf', 5: 'f' }; for (let b = barOf(Math.max(start, 0)); barStart(b) < end; b++) { const l = lvBar(b), m = role === 'lead' && l >= 4 ? 'f' : LV[l]; if (m !== last) { out.push({ s: barStart(b), m }); last = m; } } if (start < 0 && out.length) out[0] = { ...out[0], s: start }; return out; } sections.forEach(x => { const k = kindOf(x.name); const m = k === 'intro' ? (role === 'lead' ? 'mf' : 'mp') : k === 'chorus' ? 'mf' : 'mp'; if (m !== last) { out.push({ s: x.s, m }); last = m; } }); return out; };
   const add = (id, info, notes, extra = {}) => {
     const players = extra.players ?? 1;
     const nm = extra.name ?? `${info.name}${players > 1 ? ` (${players}명)` : players === 1 && info.divisi ? '(솔로)' : ''}`;
@@ -299,6 +299,26 @@ export function orchestrate(o) {
   const leadIn = (range) => E6 ? phraseFit(lead, range[0], range[1], altTone) : lead.map(n => ({ ...n, p: fit(n.p + 12 * Math.round(((range[0] + range[1]) / 2 - n.p) / 12), range[0], range[1]) })); // 6판: 전주 훅도 프레이즈째(예전: 음마다 가운데로 끌어와 선율 모양이 깨졌다)
   // 후렴이 없으면(수노 곡처럼 Intro·Verse만) 노래 구간 전체를 '주 구간'으로 본다
   const mainK = sections.some(x => kindOf(x.name) === 'chorus') ? 'chorus' : 'verse';
+  // ── 8판(v56): 곡 흐름(에너지 1~5) — 같은 반주 무늬를 처음부터 끝까지 되풀이하지 않는다 ──
+  //  전주 2 · 1절 2 → 2절 3 → 후렴 4 → 마지막 후렴 5 · 간주 2 · 후주 1
+  //  후렴 표시가 없는 곡(학생 곡에 흔함)은 노래 구간을 8마디씩: 앞 8마디 2 → 가운데 3 → 마지막 8마디 4(절정)
+  //  4마디 끝 필인 · 더 큰 구간 앞 빌드업 · 2마디마다 A/B 무늬 — 모두 사람이 실제로 칠 수 있는 범위에서
+  const E8 = (o.eng || 1) >= 8, plain = !STRUM; // plain: 저마다 그루브가 있는 장르(펑크·보사·레게 …)는 그 무늬를 지킨다
+  const secList = sections.map((x, i) => ({ ...x, kind: kindOf(x.name), e: sections[i + 1] ? sections[i + 1].s : end }));
+  { const occ = {}; secList.forEach(x => { occ[x.kind] = (occ[x.kind] || 0) + 1; x.occ = occ[x.kind]; x.bars = Math.max(1, barOf(Math.max(x.s, x.e - 1)) - barOf(x.s) + 1); });
+    const nCh = occ.chorus || 0;
+    secList.forEach(x => { x.lv = x.kind === 'intro' ? (/^Outro/.test(x.name) ? 1 : 2) : x.kind === 'chorus' ? (x.occ === nCh && nCh > 1 ? 5 : 4) : mainK === 'verse' ? 2 : x.occ >= 2 ? 3 : 2; }); }
+  const secAt = s => { let cur = secList[0]; for (const x of secList) if (x.s <= s) cur = x; return cur; };
+  const lvAt = s => {
+    if (!E8 || !secList.length) return 3;
+    const x = secAt(s), b = barOf(s) - barOf(x.s);
+    if (mainK === 'verse' && x.kind === 'verse') { if (x.bars <= 8) return x.occ >= 2 ? 3 : 2; if (b < 8) return 2; return b >= x.bars - 8 ? 4 : 3; } // 후렴이 없는 곡: 앞 8마디 2 · 마지막 8마디 4(절정) · 그 사이 3
+    return x.lv;
+  };
+  const lvBar = b => lvAt(barStart(b));
+  const secEndBar = b => { const x = secAt(barStart(b)); return barStart(b + 1) >= x.e; };
+  const phraseEnd = b => { const x = secAt(barStart(b)); return (b - barOf(x.s)) % 4 === 3 && !secEndBar(b); }; // 4마디 끝(구간 끝은 구간 필인이 따로)
+  const oddBar = s => (barOf(s) - barOf(secAt(s).s)) % 2 === 1; // 2마디 무늬의 B
   const octFit = (ns, [lo, hi]) => { if (!ns.length) return []; if (E6) return mono(phraseFit(ns, lo, hi, altTone)); const med = ns.map(n => n.p).sort((a, b) => a - b)[ns.length >> 1]; const sh = Math.round(((lo + hi) / 2 - med) / 12) * 12; return mono(ns.map(n => ({ ...n, p: fit(n.p + sh, lo, hi) }))); }; // 6판: 프레이즈째
   const melIn = k => melody.filter(m => m.p != null && m.s >= 0 && kindAt(m.s) === k).map(m => ({ p: m.p, s: m.s, d: m.d }));
   // 그 자리의 조 · 그 자리 화음(전조·반음계 화성에서도 어울리게)
@@ -463,7 +483,10 @@ export function orchestrate(o) {
     chords.forEach(c => {
       const k = c.s === lastS ? 'end' : kindAt(c.s);
       let pat, power = false;
+      const lv = lvAt(c.s);
       if (k === 'end' || k === 'intro') pat = [[0, c.d]];
+      else if (E8 && plain && lv <= 2) pat = soft ? [[0, c.d]] : H2(c); // 8판: 1절은 길게 울려 노래를 비워 둔다
+      else if (E8 && plain && lv >= 5 && is44() && !soft) { const st = [0, 4, 6, 10, 12, 14].filter(u => u < c.d); pat = st.map((u, i) => [u, (st[i + 1] ?? c.d) - u]); } // 마지막 후렴: 더 촘촘한 스트로크
       else if (k === 'verse' && rockish && !soft) { power = true; pat = []; for (let u = 0; u < c.d; u += 2) pat.push([u, 2]); }
       else if (k === 'verse' && soft) pat = H2(c);
       else if (!is44()) pat = posIn(c, barPos(strumX));
@@ -477,6 +500,7 @@ export function orchestrate(o) {
       const g2 = leadIn([55, 76]);
       chords.forEach(c => {
         const k = kindAt(c.s); if (k === 'intro' && lead.length) return;
+        if (E8 && plain && c.s !== lastS && lvAt(c.s) <= 2) return; // 8판: 1절은 기타 1만 — 2절부터 아르페지오가 더해진다
         const r = fit(pc(tonic + c.r), 48, 59), t = chordTones(c, tonic), third = fit(t[1], r + 12, r + 23);
         const seq = c.s === lastS ? [r] : [r, r + 7, r + 12, third, r + 12, r + 7, r + 12, third];
         const step = c.s === lastS ? c.d : k === 'chorus' ? 4 : 2;
@@ -524,10 +548,20 @@ export function orchestrate(o) {
         const t = chordTones(c, tonic), v = closeVoicing(t, prev, 55, hiR, 3, vctx(c)); prev = v;
         const root = rootNear(c), last = c.s === lastS, intro = kindAt(c.s) === 'intro';
         if (is44() && !last && !intro && !RH && ['pop', 'acoustic', 'ballad', 'orch'].includes(genre)) { // 피아노다운 짜임(v21) — 저마다 반주 리듬이 있는 장르(v51)는 그 리듬으로
-          const k = kindAt(c.s), main = k === mainK, slow = genre === 'ballad' || genre === 'orch' || soft;
+          const k = kindAt(c.s), lv = lvAt(c.s), main = E8 ? lv >= 4 : k === mainK, slow = genre === 'ballad' || genre === 'orch' || soft;
           const cut = pat => pat.filter(([u]) => u < c.d).map(([u, d]) => [u, Math.min(d, c.d - u)]);
+          if (E8 && lv <= 2 && !slow) { // 8판 1절: 오른손 2분음표 화음 · 왼손 온음표 — 노래를 비워 둔다
+            cut([[0, 8], [8, 8]]).forEach(([u, d]) => R.push({ p: v[0], s: c.s + u, d, chord: v }));
+            L.push({ p: root, s: c.s, d: c.d }); return;
+          }
+          if (E8 && lv === 3 && oddBar(c.s) && c.d >= 8) { // 8판 2절: 2마디 무늬 B — 오른손 펼침화음(8분), 왼손 뿌리·5음
+            const seq = slow ? [v[0], v[1], v[2], v[1]] : [v[0], v[2], v[1], v[2]];
+            for (let u = 0, i = 0; u < c.d; u += 2, i++) R.push({ p: seq[i % 4], s: c.s + u, d: 2 });
+            cut([[0, 8], [8, 8]]).forEach(([u, d], i) => L.push({ p: i ? up5(c, root) : root, s: c.s + u, d })); return;
+          }
           const rhP = slow ? (main ? [[0, 4], [4, 4], [8, 4], [12, 4]] : [[0, 8], [8, 8]]) : (main ? [[0, 4], [4, 2], [6, 2], [8, 4], [12, 2], [14, 2]] : [[0, 6], [6, 2], [8, 8]]);
-          cut(rhP).forEach(([u, d]) => R.push({ p: v[0], s: c.s + u, d, chord: v }));
+          const v5 = E8 && lv >= 5 && v[v.length - 1] - v[0] < 12 && v[0] + 12 <= 84 ? [...v, v[0] + 12] : v; // 8판 마지막 후렴: 오른손 맨 위에 8도를 더해 힘있게(한 손 한 옥타브 안)
+          cut(rhP).forEach(([u, d]) => R.push({ p: v5[0], s: c.s + u, d, chord: v5 }));
           if (slow) { // 왼손 펼침화음(8분): 뿌리 · 5음 · 8도 · 10도
             const th = t.length ? fit(t[1], root + 12, root + 23) : root + 16, seq = [root, up5(c, root), root + 12, th, root + 12, up5(c, root)];
             for (let u = 0, i = 0; u < c.d; u += 2, i++) L.push({ p: seq[i % seq.length], s: c.s + u, d: 2 });
@@ -556,8 +590,11 @@ export function orchestrate(o) {
       let prev = null;
       chords.forEach(c => {
         const v = closeVoicing(chordTones(c, tonic), prev, 62, 81, n, vctx(c)); prev = n >= 3 ? v : prev;
-        const pat = c.s === lastS || kindAt(c.s) === 'intro' || soft ? [[0, c.d]] : H2(c);
-        pat.forEach(([u, d]) => ns.push({ p: v[0], s: c.s + u, d, chord: v.length > 1 ? v : undefined }));
+        const lv = lvAt(c.s);
+        if (E8 && c.s !== lastS && lv <= 2 && kindAt(c.s) !== 'intro' && (ens.keys > 0 || ens.guitar > 0 || ens.uke > 0)) return; // 8판: 1절은 쉬었다가 2절에 들어와 소리를 쌓는다
+        const pat = c.s === lastS || kindAt(c.s) === 'intro' || soft || (E8 && lv === 3) ? [[0, c.d]] : H2(c);
+        const vv = E8 && lv >= 5 && n >= 2 && v[v.length - 1] + 12 <= info.range[1] ? v.map((p, i) => (i === v.length - 1 ? p + 12 : p)).sort((a, b) => a - b) : v; // 마지막 후렴: 맨 윗성부를 8도 위로
+        pat.forEach(([u, d]) => ns.push({ p: vv[0], s: c.s + u, d, chord: vv.length > 1 ? vv : undefined }));
       });
     }
     add('str', info, ns, { players: ens.strings });
@@ -570,6 +607,19 @@ export function orchestrate(o) {
     else {
       ns = (old.bass || []).filter(n => n.s >= 0).map(n => ({ ...n, p: fit(n.p, ...info.range) }));
       chords.filter(c => c.s < 0 || !old.bass).forEach(c => { const r = fit(bassOf(c, tonic), 28, 43); H2(c).forEach(([u, d]) => ns.push({ p: r, s: c.s + u, d })); });
+      if (E8 && plain && is44()) { // 8판: 1절 2분음표 → 2절 그대로(경과음) → 후렴 8분 몰아가기(록) · 뿌리-8도 무늬(팝) → 마지막 후렴 더 촘촘히
+        const drive = c => { const r = fit(bassOf(c, tonic), 28, 43), o8 = r + 12 <= info.range[1] ? r + 12 : r, f5 = fit(up5(c, r), 28, 47), lv = lvAt(c.s);
+          if (c.s === lastS) return [[0, c.d, r]];
+          if (lv <= 2) return H2(c).map(([u, d]) => [u, d, r]);
+          if (lv < 4) return null; // 2절: 예전 무늬(경과음·접근음)
+          if (rockish && !soft) { const o = []; for (let u = 0; u < c.d; u += 2) o.push([u, 2, lv >= 5 && u % 8 === 6 ? o8 : r]); return o; }
+          if (soft) return [[0, Math.min(8, c.d), r], ...(c.d > 8 ? [[8, c.d - 8, f5]] : [])];
+          return [[0, 4, r], [6, 2, r], [8, 4, f5], [12, 2, r], [14, 2, lv >= 5 ? o8 : r]].filter(([u]) => u < c.d).map(([u, d, p]) => [u, Math.min(d, c.d - u), p]);
+        };
+        const keep = ns.filter(n => { const c = chords.find(x => x.s <= n.s && x.s + x.d > n.s); return !c || drive(c) == null; });
+        const add8 = []; chords.forEach(c => { const pt = drive(c); if (pt) pt.forEach(([u, d, p]) => add8.push({ p, s: c.s + u, d })); });
+        ns = mono([...keep, ...add8]);
+      }
       ns = approachBass(mono(ns), info.range);
     }
     add('bass', info, ns, { disp: 12 });
@@ -600,7 +650,31 @@ export function orchestrate(o) {
       for (let b = start; b < 0; b += BAR) bar0.forEach(h => hits.push({ s: b + h.s, kit: h.kit }));
       hits.push({ s: start, kit: ['crash', 'kick'] });
     }
-    if (!(src.drums && src.drums.length) && is44()) { // 필인(v21): 구간이 바뀌기 앞 한 박은 작은북·탐으로 채우고, 새 구간 첫 박은 심벌
+    if (E8 && !(src.drums && src.drums.length) && is44()) { // 8판(v56): 곡 흐름대로 — 가벼운 곳 4분 하이햇 · 4마디 끝 필인 · 커지는 자리 빌드업 · 새 구간 크래시 · 마지막 후렴 라이드와 2마디 크래시
+      const put = (b, list) => list.forEach(([u, kit]) => { const at = barStart(b) + u; if (at >= start && at < end) hits.push({ s: at, kit }); });
+      const SN = (u, k = false) => [u, k ? ['snare', 'kick'] : ['snare']];
+      for (let b = barOf(start); barStart(b) < end; b++) {
+        const s0 = barStart(b); if (s0 >= lastS) break;
+        const lv = lvBar(b), nl = lvBar(b + 1), bound = barStart(b + 1) < end && (secEndBar(b) || nl !== lv);
+        if (plain) hits = hits.map(h => {
+          if (h.s < s0 || h.s >= s0 + BAR || !h.kit.includes('hat')) return h;
+          if (lv <= 2 && (h.s - s0) % 4) { const k = h.kit.filter(x => x !== 'hat'); return k.length ? { ...h, kit: k } : null; } // 가벼운 곳: 하이햇은 4분음표만
+          if (lv >= 5 && !soft) return { ...h, kit: h.kit.map(x => (x === 'hat' ? 'ride' : x)) }; // 마지막 후렴: 라이드로 크게
+          return h;
+        }).filter(Boolean);
+        if (plain && rockish && !soft && lv >= 4 && oddBar(s0) && !bound && !phraseEnd(b)) put(b, [[10, ['kick']]]); // 후렴 2마디 무늬 B: 큰북 하나 더
+        if (lv >= 5 && !oddBar(s0) && !bound && s0 >= 0) put(b, [[0, ['crash', 'kick']]]); // 마지막 후렴: 2마디마다 크래시
+        const jump = bound ? nl - lv : 0;
+        let fill = null;
+        if (bound) fill = jump >= 2 && !soft ? [SN(0, 1), SN(2), SN(4, 1), SN(6), SN(8, 1), SN(9), SN(10), SN(11), SN(12, 1), SN(13), [14, ['tom']], [15, ['tom']]] // 한 마디 빌드업(8분 → 16분)
+          : jump >= 1 || lv >= 4 ? (soft ? [SN(8, 1), SN(12), [14, ['tom']]] : [SN(8, 1), SN(10), SN(12), SN(13), [14, ['tom']], [15, ['tom']]]) // 2박 필인
+          : (soft ? [SN(12, 1), [14, ['tom']]] : [SN(12, 1), SN(13), [14, ['tom']], [15, ['tom']]]); // 1박 필인
+        else if (phraseEnd(b)) fill = lv <= 2 ? [SN(14)] : lv === 3 ? (soft ? [SN(12), SN(14)] : [SN(12, 1), SN(13), [14, ['tom']], [15, ['tom']]]) : [SN(8, 1), SN(10), SN(12), SN(13), [14, ['tom']], [15, ['tom']]];
+        if (fill) { const a0 = s0 + fill[0][0]; hits = hits.filter(h => h.s < a0 || h.s >= s0 + BAR); put(b, fill); }
+        if (bound) { const n0 = barStart(b + 1); if (n0 <= lastS) { hits = hits.filter(h => h.s !== n0); hits.push({ s: n0, kit: ['crash', 'kick'] }); } }
+      }
+      if (lastS > start) { hits = hits.filter(h => h.s !== lastS); hits.push({ s: lastS, kit: ['crash', 'kick'] }); }
+    } else if (!(src.drums && src.drums.length) && is44()) { // 필인(v21): 구간이 바뀌기 앞 한 박은 작은북·탐으로 채우고, 새 구간 첫 박은 심벌
       sections.forEach((x, i) => {
         if (!i || x.s <= start || x.s > end) return;
         const a = x.s - 4; hits = hits.filter(h => h.s < a || h.s >= x.s);
@@ -716,6 +790,10 @@ export function orchestrate(o) {
     if (introEnd && introEnd.s > start) { ns.push({ p: V, s: introEnd.s - 4, d: 4 }); tech.push({ s: introEnd.s - 4, text: 'roll' }); }
     add('timp', info, mono(ns), { tech: [{ s: start, text: `${['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][pc(I)]}·${['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][pc(V)]}` }, ...tech] });
   }
+  if (E8) parts.forEach(p => { // 8판: 셈여림을 음표(dy)에도 적어 재생 세기가 곡 흐름을 따른다
+    const ns = [...p.notes].sort((x, y) => x.s - y.s);
+    (p.dyn || []).forEach(d => { const n = ns.find(x => x.s >= d.s && x.p != null); if (n && !n.dy) n.dy = d.m; });
+  });
   const ORD = Object.fromEntries((genre === 'orch' ? ORCH_ORDER : ENS_ORDER).map((k, i) => [k, i]));
   const keyOf = id => ({ rec: 'recorder', cl: 'clarinet', sax: 'sax', tpt: 'trumpet', tbn: 'trombone', vn: 'violin', str: 'strings', vc: 'cello', gtr1: 'guitar', gtr2: 'guitar', uke: 'uke', kbdR: 'keys', kbdL: 'keys', bass: 'bass', xyl: 'mallet', drums: 'drums', caj: 'cajon', tamb: 'tamb', flute: 'flute', ob: 'oboe', bsn: 'bassoon', hn: 'horn', vn2: 'violin2', va: 'viola', cb: 'contrabass', hpR: 'harp', hpL: 'harp', timp: 'timpani' }[id]);
   return parts.map((p, i) => ({ p, i })).sort((a, b) => (ORD[keyOf(a.p.id)] ?? 99) - (ORD[keyOf(b.p.id)] ?? 99) || a.i - b.i).map(x => x.p);
