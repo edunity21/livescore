@@ -510,15 +510,15 @@ function lrowBars() {
   });
   const z = $('#lrow0'); if (!z) return;
   z.hidden = !P; if (!P) { z.innerHTML = ''; return; }
-  const l = S.lyrics[0], sy = l ? C.syllables(l.text) : [], up = l ? upOf(l, sy.length) : 0;
-  const what = up ? `<b class="up-k">${esc(sy.slice(0, up).join(''))}</b> — 1줄 여린내기가 여기서 시작해 1마디 첫 박으로 이어져요` : sy.length ? '1줄이 1마디 첫 박에서 시작해요(여린내기 0) — 오른쪽 −/＋로 정해요' : '1줄 노랫말을 쓰면 여린내기 글자가 여기 보여요';
-  const h = `<span class="ln">0<small>마디</small></span><div class="pk0"><b>0마디 · 못갖춘마디</b><span class="pk0-u">${esc(C.PICKUPS[P])} · ${esc(C.pickupWhere(P))}</span><span class="pk0-w">${what}</span></div>`;
+  const l = S.lyrics[0], sy = l ? C.syllables(l.text) : [], up = l ? upOf(l, sy.length) : 0, pos = upPos(P);
+  const what = up ? `<b class="up-k">${esc(sy.slice(0, up).join(''))}</b> <span class="pk0-r">${upGlyph(P, up)}</span> — 0마디 ${pos}에서 불러 1마디 첫 박${sy[up] ? ` 「${esc(sy[up])}」` : ''}에 이어져요` : sy.length ? '1줄이 1마디 첫 박에서 시작해요(여린내기 0) — 오른쪽 −/＋로 정해요' : `1줄 첫 글자 ${upCap(P)}개가 여기(${pos})에 들어가요`;
+  const h = `<span class="ln">0<small>마디</small></span><div class="pk0"><b>0마디 · 못갖춘마디</b><span class="pk0-u">${esc(pkName(P))} · ${esc(pos)}만 있는 마디 — 0마디 ${esc(pkName(P))} + 끝 마디 ${esc(C.pickupName(C.BAR - P))} = 한 마디</span><span class="pk0-w">${what}</span></div>`;
   if (z.innerHTML !== h) z.innerHTML = h;
 }
 $('#sylView').addEventListener('click', e => {
   const b = e.target.closest('[data-up]'); if (!b) return;
   const i = +b.closest('.upst').dataset.i, l = S.lyrics[i]; if (!l) return;
-  const n = C.syllables(l.text).length, v = Math.max(0, Math.min(Math.min(6, n), upOf(l, n) + +b.dataset.up));
+  const n = C.syllables(l.text).length, v = Math.max(0, Math.min(upMax(n), upOf(l, n) + +b.dataset.up));
   l.up = v; save(); sylView();
 });
 $('#lyricRows').addEventListener('click', e => {
@@ -569,37 +569,54 @@ $('#lyricRows').addEventListener('paste', e => {
   const cut = add.length - put.length;
   toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${maxLines()}줄(${MAX_BARS}마디)까지만` : ''}`);
 });
-// 못갖춘마디(v47): 줄마다 첫 글자 몇 개(여린내기)가 앞 마디 끝에서 시작한다 — 기본은 여린내기 길이에 맞춘 글자 수, 줄마다 고칠 수 있다
-//  기본: 첫 낱말이 여린내기 길이(8분음표 수)에 들어가면 그 낱말 통째로('생일 | 축하합니다'), 아니면 1박에 1글자 꼴
-const upDefault = l => {
-  const P = S.pickup || 0; if (!P) return 0;
-  const cap = Math.max(1, Math.floor(P / 2)), w = C.syllables(String(l.text || '').trim().split(/\s+/)[0]).length;
-  return w && w <= cap ? w : Math.min(cap, P <= 4 ? 1 : Math.round(P / 4));
-};
-const upOf = (l, n) => Math.max(0, Math.min(n, Math.min(6, l.up != null ? l.up : upDefault(l))));
+// 못갖춘마디(v53): 여린내기는 낱말이 아니라 '박 자리'다.
+//  · 곡 첫 마디(0마디)는 P칸(16분 칸)만 있고, 끝 마디는 (한 마디 − P)만 채워 둘을 합치면 한 마디가 된다.
+//  · 노래 전체가 P만큼 앞당겨져 있어서 줄(2마디)마다 첫 글자가 앞 마디의 같은 자리(1박이면 4째 박)에 들어간다.
+//  · 그 자리 글자 수는 8분음표 수(1박 = ♪♪ 2글자)로 정한다 — 낱말이 마디선을 넘어가도 된다('창문 | 열면', '반짝 | 이는').
+//  · 줄마다 −/＋로 고칠 수 있다(그 줄이 첫 박에서 시작하면 0, 1박을 ♩ 한 글자로 부르면 1).
+const upCap = P => P ? Math.max(1, Math.floor(P / 2)) : 0; // 여린내기 자리의 8분음표 수
+const upDefault = (l, n) => (S.pickup ? Math.min(upCap(S.pickup), Math.max(0, n - 1)) : 0);
+const upMax = n => Math.min(n, 6, S.pickup || 0); // 여린내기 글자는 16분음표 수(P)를 넘을 수 없다
+const upOf = (l, n) => Math.max(0, Math.min(upMax(n), l.up != null ? l.up : upDefault(l, n)));
+const upPos = P => C.pickupWhere(P).replace(/에서$/, ''); // '4째 박' · '3째 박 뒷박'
+const pkName = P => String(C.PICKUPS[P] || C.pickupName(P)).replace(/\s*\(.*\)$/, ''); // '1박' · '반 박'
+// 여린내기 자리 P칸에 글자 up개를 놓는 리듬(16분 칸): 1박 2글자 = ♪♪ · 1박 1글자 = ♩ · 1박 3글자 = ♪♬♬ · 1박 반 2글자 = ♪♩
+function upRhythm(P, up) {
+  if (!P || !up) return [];
+  if (up === 1) return [P];
+  if (P % up === 0 && [1, 2, 4, 8].includes(P / up)) return Array(up).fill(P / up);
+  if (up * 2 > P) { const two = Math.max(0, P - up); return [...Array(two).fill(2), ...Array(up - two).fill(1)]; }
+  const d = Math.max(2, Math.floor(P / up / 2) * 2); return [...Array(up - 1).fill(d), P - d * (up - 1)];
+}
+const NOTE_G = { 1: '♬', 2: '♪', 3: '♪.', 4: '♩', 6: '♩.', 8: '𝅗𝅥', 12: '𝅗𝅥.' };
+const upGlyph = (P, up) => { const r = upRhythm(P, up); return r.every(u => NOTE_G[u]) ? r.map(u => NOTE_G[u]).join('') : ''; };
 function sylView() {
   let tot = 0;
   const P = S.pickup || 0;
   if ($('#pickSel2')) { if (!$('#pickSel2').options.length) fillPick(); $('#pickSel2').value = P; }
-  if ($('#pk2Tip')) $('#pk2Tip').innerHTML = P ? `줄마다 <b class="up-k">금빛 글자</b>가 여린내기예요 — 앞 마디 <b>${C.pickupWhere(P)}</b> 시작해 <b>|</b> 마디선 뒤 첫 박으로 이어져요. 줄마다 <b>−/＋</b>로 여린내기 글자 수를 맞춰요(그 줄이 첫 박에서 시작하면 0).` : '노래가 첫 박이 아닌 곳(여린내기)에서 시작하면 <b>못갖춘마디</b>를 골라요. 3단계 녹음도 그 자리부터 시작해요.';
+  const pos = P ? upPos(P) : '', cap = upCap(P), endB = P ? C.pickupName(C.BAR - P) : '';
+  if ($('#pk2Tip')) $('#pk2Tip').innerHTML = P ? `노래가 <b>${pos}</b>에서 시작해요. 줄마다 첫 글자 <b>${cap}개</b>(<b class="up-k">금빛</b> ${upGlyph(P, cap)})가 앞 마디 <b>${pos}</b>에 들어가고 <b>|</b> 마디선 뒤 첫 박으로 이어져요 — 낱말이 마디선을 넘어가도 괜찮아요(반짝 | 이는). 끝 마디는 <b>${endB}</b>만 채워요(0마디 ${pkName(P)} + 끝 마디 ${endB} = 한 마디). 그 줄이 첫 박에서 시작하면 <b>−</b>로 0.` : '노래가 첫 박이 아닌 곳(여린내기)에서 시작하면 <b>못갖춘마디</b>를 골라요. 3단계 녹음도 그 자리부터 시작해요.';
+  const ups = S.lyrics.map(l => (P ? upOf(l, C.syllables(l.text).length) : 0));
   $('#sylView').innerHTML = S.lyrics.map((l, i) => {
     const s = C.syllables(l.text); tot += s.length;
     const warn = s.length > 12 ? 'warn' : s.length && s.length < 6 ? 'low' : '';
-    const up = P ? upOf(l, s.length) : 0, b0 = i * LB();
-    const where = up ? (i === 0 ? `0마디(못갖춘마디) + 1–${LB()}마디` : `${b0}마디 끝 + ${b0 + 1}–${b0 + LB()}마디`) : `${b0 + 1}–${b0 + LB()}마디`;
+    const up = ups[i], b0 = i * LB(), nx = ups[i + 1] || 0;
+    const where = up ? `${b0}마디 ${pos} + ${b0 + 1}–${b0 + LB()}마디` : `${b0 + 1}–${b0 + LB()}마디`;
     const chips = s.map((c, k) => `${up && k === up ? '<span class="bl" title="마디선(첫 박)"></span>' : ''}<i${k < up ? ' class="up" title="여린내기"' : ''}>${esc(c)}</i>`).join('');
     const step = P && s.length ? `<span class="upst" data-i="${i}"><button type="button" data-up="-1" aria-label="${i + 1}줄 여린내기 글자 줄이기">−</button><small>여린내기 ${up}</small><button type="button" data-up="1" aria-label="${i + 1}줄 여린내기 글자 늘리기">＋</button></span>` : '';
+    // 이 줄 끝 마디의 여린내기 자리는 다음 줄 첫 글자가 차지한다 — 줄은 2마디(8박) 그대로, 자리만 앞당겨진다
+    const tail = !P || !s.length ? '' : nx ? `<span class="nx" title="다음 줄 여린내기 자리">${b0 + LB()}마디 ${pos} → ${i + 2}줄 <b>${esc(C.syllables(S.lyrics[i + 1].text).slice(0, nx).join(''))}</b></span>` : i === S.lyrics.length - 1 ? `<span class="nx" title="곡 끝 마디">끝 마디 ${endB}</span>` : '';
     return `<div class="sline ${l.chorus ? 'chorus' : ''}">
       <div class="sh"><b>${i + 1}줄</b><span>${where}</span>${l.chorus ? '<em>후렴</em>' : ''}${step}<span class="cnt ${warn}">${s.length}음절</span></div>
-      <div class="sc">${s.length ? (up ? `<span class="pk-lab">${i === 0 ? '0마디' : `${b0}마디 끝`}</span>` : '') + chips : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
+      <div class="sc">${s.length ? (up ? `<span class="pk-lab">${b0}마디 ${pos} <span class="pk-r">${upGlyph(P, up)}</span></span>` : '') + chips + tail : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
       ${warn === 'warn' ? `<p class="w">12음절이 넘으면 ${LB()}마디에 음이 촘촘해져요. 줄을 나누거나 말을 줄여 봐요.</p>` : ''}
     </div>`;
   }).join('');
   const bars = S.lyrics.length * LB();
-  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.${P ? ` 못갖춘마디(${C.PICKUPS[P]})라 줄마다 첫 글자가 앞 마디 끝에서 시작해요.` : ''}`;
-  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}${P ? ` · 못갖춘마디(${C.PICKUPS[P]})` : ''}`;
+  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.${P ? ` 못갖춘마디(${pos} 시작)라 줄마다 첫 글자 ${cap}개가 앞 마디 ${pos}에 들어가요.` : ''}`;
+  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}${P ? ` · 못갖춘마디 ${C.PICKUPS[P]} — ${pos} 시작` : ''}`;
   lrowBars();
-  $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span><small>${C.meterLabel(C.METER.key)} · 최대 ${maxLines()}줄 · ${MAX_BARS}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
+  $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span>${P ? `<span title="첫 마디와 끝 마디를 합치면 한 마디">0마디 ${pkName(P)} + 끝 마디 ${endB}</span>` : ''}<small>${C.meterLabel(C.METER.key)} · 최대 ${maxLines()}줄 · ${MAX_BARS}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
   $('#toS3').onclick = () => go(3);
 }
 
@@ -610,6 +627,7 @@ $('#pickSel').onchange = e => setPickup(+e.target.value);
 $('#pickSel2').onchange = e => setPickup(+e.target.value);
 function setPickup(P) {
   S.pickup = P; C.METER.pickup = P;
+  S.lyrics.forEach(l => { delete l.up; }); // 여린내기 길이가 바뀌면 줄마다 글자 수도 새 박 자리에 맞춰 다시(v53)
   const first = S.melody.filter(n => n.p != null).sort((a, b) => a.s - b.s)[0];
   if (S.mode === 'mouse' && !S.melody.length) U.mpos = -P;
   save(); refresh();
