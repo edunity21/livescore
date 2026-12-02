@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=52';
-import * as SND from './sound.js?v=52';
-import * as MIDI from './midi.js?v=52';
-import * as SC from './score.js?v=52';
-import * as HUM from './hum.js?v=52';
+import * as C from './core.js?v=55';
+import * as SND from './sound.js?v=55';
+import * as MIDI from './midi.js?v=55';
+import * as SC from './score.js?v=55';
+import * as HUM from './hum.js?v=55';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=52';
-import * as PLUS from './plus.js?v=52';
-import * as ORCH from './orch.js?v=52';
-import * as CAM from './cam.js?v=52';
-import * as A2S from './a2s.js?v=52';
-import * as A2Q from './a2q.js?v=52';
-import * as MXL from './mxl.js?v=52';
+import { createEditor, activeEditor } from './editor.js?v=55';
+import * as PLUS from './plus.js?v=55';
+import * as ORCH from './orch.js?v=55';
+import * as CAM from './cam.js?v=55';
+import * as A2S from './a2s.js?v=55';
+import * as A2Q from './a2q.js?v=55';
+import * as MXL from './mxl.js?v=55';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -120,16 +120,32 @@ const leadUnits = pk => (pk ? 2 : 1) * C.BAR; // 녹음 시작 단추 → 1마�
 // 못갖춘마디(v54): 못갖춘마디는 곡의 첫 마디(0마디)와 끝 마디뿐 — 0마디는 여린내기 자리(P칸)만 있고 끝 마디는 (한 마디 − P)만 있다.
 //  곡 가운데 마디는 모두 갖춘마디라서, 2줄부터의 여린박 시작(예: 2마디 4째 박)은 '앞 마디(갖춘마디)의 4째 박'이지 못갖춘마디가 아니다.
 const pkAt = P => C.pickupWhere(P).replace(/에서$/, ''); // '4째 박' · '3째 박 뒷박'
-// 노래(녹음)가 시작하는 자리: 1줄 = 못갖춘마디(0마디 4째 박) · 2줄부터 = 앞 마디 4째 박(갖춘마디 안) · 갖춘마디 곡 = 마디 첫 박
-const startName = (bar, P = S.pickup || 0) => !P ? `${bar + 1}마디` : bar === 0 ? `못갖춘마디(0마디 ${pkAt(P)})` : `${bar}마디 ${pkAt(P)}`;
+// 녹음 자리(v55): 1줄 = 곡 첫 마디(못갖춘마디면 0마디의 여린내기 자리부터) · 2줄부터 = 그 줄에 여린내기가 있으면(선율·학생 표시, 못 정했으면 못갖춘마디 곡일 때) 앞 마디 전체에서 받는다
+//  win: 첫 박 앞에서 녹음으로 받는 칸 수 — 학생이 실제로 처음 누른 음부터 바꾸고, 그 앞 음은 그대로 둔다(applyTake)
+function recWin(f) {
+  const P = S.pickup || 0; if (f === 0) return P;
+  const u = lineUps()[Math.round(f / LB())];
+  const expect = !u ? (P ? 1 : 0) : u.src === 'none' ? (P ? 1 : 0) : u.up;
+  return expect > 0 ? C.barLen(f - 1) : 0;
+}
+// 녹음 시작 위치 이름: 1줄 = 못갖춘마디(0마디 4째 박) · 2줄부터 = 그 줄 여린내기 자리(선율이 있으면 몇째 박, 없으면 앞 마디 끝) 또는 첫 박
+function fromLabel(i) {
+  const f = i * LB(), P = S.pickup || 0;
+  if (i === 0) return P ? `못갖춘마디(0마디 ${pkAt(P)})부터` : '1마디부터';
+  const u = lineUps()[i];
+  if (u && u.up && u.src === 'mel') return `${upWhere(i, u)} 여린내기부터`;
+  if (u && u.up) return `${f}마디 끝 여린내기부터`;
+  return recWin(f) ? `${f + 1}마디부터 · 앞 마디 여린내기도` : `${f + 1}마디부터`;
+}
 // 녹음 상태 글: 예비박 1·2·3·4 | 1·2·3 → 노래는 4째 박에서
 function countText(now, start, t0, tu, pk, from = 0) {
+  if (pk >= C.BAR) return `예비박 ${C.beatStarts().map((_, i) => i + 1).slice(0, Math.max(1, C.beatStarts().filter(x => start + x * tu <= now).length)).join('·')} — 다음 ${from}마디부터 녹음 · 여린내기가 있으면 그 마디 안에서, 없으면 ${from + 1}마디 첫 박에서`;
   const bs = C.beatStarts(), c1 = start + C.BAR * tu;
   const n0 = bs.filter(x => start + x * tu <= now).length;
   const a = bs.map((_, i) => i + 1).slice(0, Math.max(1, Math.min(bs.length, n0))).join('·');
   if (!pk || now < c1) return '예비박 ' + a;
   const n1 = bs.filter(x => x < C.BAR - pk && c1 + x * tu <= now).length;
-  return `예비박 ${a} | ${bs.map((_, i) => i + 1).slice(0, Math.max(1, n1)).join('·')} — 노래는 ${startName(from, pk)}에서 시작`;
+  return `예비박 ${a} | ${bs.map((_, i) => i + 1).slice(0, Math.max(1, n1)).join('·')} — 노래는 못갖춘마디(0마디 ${pkAt(pk)})에서 시작`;
 }
 const chosen = () => S.arr.versions.find(v => v.id === S.arr.chosen) || null;
 const vlab = v => (v && v.source === 'suno' ? 'AI' : '편곡');
@@ -230,8 +246,9 @@ function drawRoll(cv, o) {
     if (bar && u >= 0 && u < from + U16) { g.fillStyle = '#111'; g.font = '700 10px Archivo,"Noto Sans KR",sans-serif'; g.textBaseline = 'alphabetic'; g.fillText((u / C.BAR + 1) + '', x(u) + 3, T - 8); }
   }
   if (o.lyr) {
+    const LBr = C.lineBounds(S.melody, S.lyrics);
     S.lyrics.forEach((ln, i) => {
-      const a = C.lineStart(i); if (a < from || a >= from + U16) return;
+      const a = LBr[i]; if (a < from || a >= from + U16) return;
       const txt = C.syllables(ln.text).join(' ');
       g.fillStyle = ln.chorus ? '#31684F' : '#6e6e6e'; g.font = '11px "Noto Sans KR",sans-serif';
       g.save(); g.beginPath(); g.rect(x(a) + 14, 0, x(a + C.LINE) - x(a) - 16, 20); g.clip(); g.fillText(txt, x(a) + 16, 12); g.restore();
@@ -507,30 +524,32 @@ $('#lyricRows').addEventListener('change', e => {
   const v = C.fixHangul(e.target.value).slice(0, 40); if (v === e.target.value) return;
   e.target.value = v; S.lyrics[+r.dataset.i].text = v; save(); sylView();
 });
-// 노랫말 쓰기 칸(v48): 못갖춘마디를 골랐을 때만 맨 위에 '0마디' 줄과 줄마다 마디 자리(0–2마디 · 2–4마디 …)를 보인다 — 입력 칸은 건드리지 않는다(한글 조합이 끊기지 않게)
-function lrowBars() {
+// 노랫말 쓰기 칸(v48·v55): 못갖춘마디(곡의 첫 마디)를 골랐을 때 맨 위에 '0마디' 줄, 여린내기가 있는 줄은 마디 자리(0–2마디 · 2–4마디 …) — 입력 칸은 건드리지 않는다(한글 조합이 끊기지 않게)
+function lrowBars(U2 = lineUps()) {
   const box = $('#lyricRows'); if (!box) return;
-  const P = S.pickup || 0; box.classList.toggle('pk-on', !!P);
+  const P = S.pickup || 0; box.classList.toggle('pk-on', !!P || U2.some(u => u.up > 0));
   $$('#lyricRows .lrow').forEach(r => {
     const i = +r.dataset.i, l = S.lyrics[i], s = r.querySelector('.lbar'); if (!l || !s) return;
-    const up = P ? upOf(l, C.syllables(l.text).length) : 0, b0 = i * LB();
-    const t = !P ? '' : up ? `${b0}–${b0 + LB()}마디` : `${b0 + 1}–${b0 + LB()}마디`;
+    const up = (U2[i] && U2[i].up) || (i === 0 && P ? 1 : 0), b0 = i * LB();
+    const t = up ? `${b0}–${b0 + LB()}마디` : `${b0 + 1}–${b0 + LB()}마디`;
     if (s.textContent !== t) s.textContent = t;
-    r.classList.toggle('has-up', !!up);
+    r.classList.toggle('has-up', !!(U2[i] && U2[i].up));
   });
   const z = $('#lrow0'); if (!z) return;
   z.hidden = !P; if (!P) { z.innerHTML = ''; return; }
-  const l = S.lyrics[0], sy = l ? C.syllables(l.text) : [], up = l ? upOf(l, sy.length) : 0, pos = upPos(P);
-  const what = up ? `<b class="up-k">${esc(sy.slice(0, up).join(''))}</b> <span class="pk0-r">${upGlyph(P, up)}</span> — 0마디 ${pos}에서 불러 1마디 첫 박${sy[up] ? ` 「${esc(sy[up])}」` : ''}에 이어져요` : sy.length ? '1줄이 1마디 첫 박에서 시작해요(여린내기 0) — 오른쪽 −/＋로 정해요' : `1줄 첫 글자 ${upCap(P)}개가 여기(${pos})에 들어가요`;
-  const h = `<span class="ln">0<small>마디</small></span><div class="pk0"><b>0마디 · 못갖춘마디</b><span class="pk0-u">${esc(pkName(P))} · ${esc(pos)}만 있는 마디 — 0마디 ${esc(pkName(P))} + 끝 마디 ${esc(C.pickupName(C.BAR - P))} = 한 마디</span><span class="pk0-w">${what}</span></div>`;
+  const l = S.lyrics[0], sy = l ? C.syllables(l.text) : [], u = U2[0] || { up: 0, src: 'none' }, up = Math.min(u.up, sy.length), pos = pkAt(P);
+  const what = up ? `<b class="up-k">${esc(sy.slice(0, up).join(''))}</b> — 0마디 ${pos}에서 불러 1마디 첫 박${sy[up] ? ` 「${esc(sy[up])}」` : ''}에 이어져요` : !sy.length ? '1줄을 쓰고, 1마디 첫 박(센박)에 오는 글자를 누르면 그 앞 글자가 여기 들어가요' : u.src === 'none' ? '오른쪽 1줄에서 1마디 첫 박(센박)에 오는 글자를 눌러요 — 그 앞 글자가 여기(0마디)에 들어가요' : '1줄이 1마디 첫 박에서 시작하게 되어 있어요 — 못갖춘마디라면 1박에 오는 글자를 다시 눌러요';
+  const h = `<span class="ln">0<small>마디</small></span><div class="pk0"><b>0마디 · 못갖춘마디</b><span class="pk0-u">${esc(pkName(P))} · ${esc(pos)}부터 — 0마디 ${esc(pkName(P))} + 끝 마디 ${esc(C.pickupName(C.BAR - P))} = 한 마디</span><span class="pk0-w">${what}</span></div>`;
   if (z.innerHTML !== h) z.innerHTML = h;
 }
+// 줄마다 1박(센박)에 오는 글자 누르기 → 그 앞 글자가 여린내기(v55) · '표시 지우기'
 $('#sylView').addEventListener('click', e => {
-  const b = e.target.closest('[data-up]'); if (!b) return;
-  const i = +b.closest('.upst').dataset.i, l = S.lyrics[i]; if (!l) return;
-  const n = C.syllables(l.text).length, v = Math.max(0, Math.min(upMax(n), upOf(l, n) + +b.dataset.up));
-  l.up = v; save(); sylView();
+  const um = e.target.closest('[data-unmark]'); if (um) { const l = S.lyrics[+um.dataset.unmark]; if (l) { delete l.up; save(); sylView(); } return; }
+  const c = e.target.closest('.sc [data-k]'); if (!c) return;
+  const l = S.lyrics[+c.closest('.sline').dataset.i]; if (!l) return;
+  l.up = +c.dataset.k; save(); sylView();
 });
+$('#sylView').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sc [data-k]')) { e.preventDefault(); e.target.click(); } });
 $('#lyricRows').addEventListener('click', e => {
   const r = e.target.closest('.lrow'); if (!r) return; const i = +r.dataset.i;
   if (e.target.classList.contains('ch')) { S.lyrics[i].chorus = !S.lyrics[i].chorus; save(); r2(); }
@@ -579,53 +598,56 @@ $('#lyricRows').addEventListener('paste', e => {
   const cut = add.length - put.length;
   toast(`${rows.length - cut}줄을 붙여 넣었어요${tags ? ` · [Verse]·[Chorus] 같은 표시 ${tags}줄은 빼고 후렴은 후렴 줄로` : ''}${split ? ` · 긴 줄 ${split}곳을 나눴어요` : ''}${cut > 0 ? ` · ${maxLines()}줄(${MAX_BARS}마디)까지만` : ''}`);
 });
-// 못갖춘마디(v53): 여린내기는 낱말이 아니라 '박 자리'다.
-//  · 곡 첫 마디(0마디)는 P칸(16분 칸)만 있고, 끝 마디는 (한 마디 − P)만 채워 둘을 합치면 한 마디가 된다.
-//  · 노래 전체가 P만큼 앞당겨져 있어서 줄(2마디)마다 첫 글자가 앞 마디의 같은 자리(1박이면 4째 박)에 들어간다.
-//  · 그 자리 글자 수는 8분음표 수(1박 = ♪♪ 2글자)로 정한다 — 낱말이 마디선을 넘어가도 된다('창문 | 열면', '반짝 | 이는').
-//  · 줄마다 −/＋로 고칠 수 있다(그 줄이 첫 박에서 시작하면 0, 1박을 ♩ 한 글자로 부르면 1).
-const upCap = P => P ? Math.max(1, Math.floor(P / 2)) : 0; // 여린내기 자리의 8분음표 수
-const upDefault = (l, n) => (S.pickup ? Math.min(upCap(S.pickup), Math.max(0, n - 1)) : 0);
-const upMax = n => Math.min(n, 6, S.pickup || 0); // 여린내기 글자는 16분음표 수(P)를 넘을 수 없다
-const upOf = (l, n) => Math.max(0, Math.min(upMax(n), l.up != null ? l.up : upDefault(l, n)));
-const upPos = P => C.pickupWhere(P).replace(/에서$/, ''); // '4째 박' · '3째 박 뒷박'
-const pkName = P => String(C.PICKUPS[P] || C.pickupName(P)).replace(/\s*\(.*\)$/, ''); // '1박' · '반 박'
-// 여린내기 자리 P칸에 글자 up개를 놓는 리듬(16분 칸): 1박 2글자 = ♪♪ · 1박 1글자 = ♩ · 1박 3글자 = ♪♬♬ · 1박 반 2글자 = ♪♩
-function upRhythm(P, up) {
-  if (!P || !up) return [];
-  if (up === 1) return [P];
-  if (P % up === 0 && [1, 2, 4, 8].includes(P / up)) return Array(up).fill(P / up);
-  if (up * 2 > P) { const two = Math.max(0, P - up); return [...Array(two).fill(2), ...Array(up - two).fill(1)]; }
-  const d = Math.max(2, Math.floor(P / up / 2) * 2); return [...Array(up - 1).fill(d), P - d * (up - 1)];
+// 줄마다 여린내기(v55) — 시연곡 한 곡의 꼴(줄마다 4째 박 ♪♪)을 모든 곡에 씌우지 않는다.
+//  · 못갖춘마디는 곡의 첫 마디(0마디)와 끝 마디뿐. 1줄은 0마디에서 시작하고, 2줄부터는 줄마다 첫 박에서 시작하거나 앞 마디 끝 여린내기로 시작한다.
+//  · 선율이 있는 줄 → 선율이 정한다(C.lineBounds: 줄마다 글자 수 = 음표 자리 수가 맞는 경계).
+//  · 선율이 없는 줄 → 학생이 1박(센박)에 오는 글자를 눌러 표시(l.up = 그 앞 글자 수). 표시가 없으면 첫 박 시작으로 본다.
+function lineUps() {
+  const rep = S.melody.length ? C.lyricFlow(S.melody, S.lyrics).report : [];
+  return S.lyrics.map((l, i) => {
+    const n = C.syllables(l.text).length, r = rep[i];
+    if (r && r.notes && n) return { up: r.up, src: 'mel', at: r.upAt };
+    const m = l.up != null && l.up !== '' ? Math.max(0, Math.min(n, +l.up)) : null;
+    return { up: m ?? 0, src: m == null ? 'none' : 'mark', at: null };
+  });
 }
-const NOTE_G = { 1: '♬', 2: '♪', 3: '♪.', 4: '♩', 6: '♩.', 8: '𝅗𝅥', 12: '𝅗𝅥.' };
-const upGlyph = (P, up) => { const r = upRhythm(P, up); return r.every(u => NOTE_G[u]) ? r.map(u => NOTE_G[u]).join('') : ''; };
+const pkName = P => String(C.PICKUPS[P] || C.pickupName(P)).replace(/\s*\(.*\)$/, ''); // '1박' · '반 박'
+// 여린내기 자리 이름: 1줄 = 0마디(못갖춘마디) · 2줄부터 = 앞 마디(선율이 있으면 몇째 박까지)
+function upWhere(i, u) {
+  const P = S.pickup || 0;
+  if (i === 0) return P ? `0마디 ${pkAt(P)}` : '0마디';
+  const b = i * LB();
+  if (u && u.at != null) { const D = C.lineDown(i); return `${b}마디 ${C.pickupWhere(D - u.at, C.barLen(b - 1)).replace(/에서$/, '')}`; }
+  return `${b}마디 끝`;
+}
 function sylView() {
   let tot = 0;
-  const P = S.pickup || 0;
+  const P = S.pickup || 0, pos = P ? pkAt(P) : '', endB = P ? C.pickupName(C.BAR - P) : '';
   if ($('#pickSel2')) { if (!$('#pickSel2').options.length) fillPick(); $('#pickSel2').value = P; }
-  const pos = P ? upPos(P) : '', cap = upCap(P), endB = P ? C.pickupName(C.BAR - P) : '';
-  if ($('#pk2Tip')) $('#pk2Tip').innerHTML = P ? `노래가 <b>${pos}</b>에서 시작해요. 줄마다 첫 글자 <b>${cap}개</b>(<b class="up-k">금빛</b> ${upGlyph(P, cap)})가 앞 마디 <b>${pos}</b>에 들어가고 <b>|</b> 마디선 뒤 첫 박으로 이어져요 — 낱말이 마디선을 넘어가도 괜찮아요(반짝 | 이는). 끝 마디는 <b>${endB}</b>만 채워요(0마디 ${pkName(P)} + 끝 마디 ${endB} = 한 마디). 그 줄이 첫 박에서 시작하면 <b>−</b>로 0.` : '노래가 첫 박이 아닌 곳(여린내기)에서 시작하면 <b>못갖춘마디</b>를 골라요. 3단계 녹음도 그 자리부터 시작해요.';
-  const ups = S.lyrics.map(l => (P ? upOf(l, C.syllables(l.text).length) : 0));
+  if ($('#pk2Tip')) $('#pk2Tip').innerHTML = (P ? `노래가 <b>0마디 ${pos}</b>에서 시작하는 못갖춘마디 곡이에요(끝 마디는 <b>${endB}</b> — 둘을 합쳐 한 마디). ` : '노래가 첫 박이 아닌 곳(여린박)에서 시작하면 <b>못갖춘마디</b>를 골라요. ')
+    + '줄마다 <b>1박(센박)에 오는 글자</b>를 누르면 그 앞에 <b>|</b> 마디선이 그어지고, 앞 글자는 앞 마디 끝에서 부르는 <b class="up-k">여린내기</b>가 돼요. 줄마다 달라도 되고, 첫 글자를 누르면 여린내기 없이 첫 박에서 시작해요. 선율을 녹음한 줄은 음표로 정해져요.';
+  const U2 = lineUps();
   $('#sylView').innerHTML = S.lyrics.map((l, i) => {
     const s = C.syllables(l.text); tot += s.length;
     const warn = s.length > 12 ? 'warn' : s.length && s.length < 6 ? 'low' : '';
-    const up = ups[i], b0 = i * LB(), nx = ups[i + 1] || 0;
-    const where = up ? `${b0}마디 ${pos} + ${b0 + 1}–${b0 + LB()}마디` : `${b0 + 1}–${b0 + LB()}마디`;
-    const chips = s.map((c, k) => `${up && k === up ? '<span class="bl" title="마디선(첫 박)"></span>' : ''}<i${k < up ? ' class="up" title="여린내기"' : ''}>${esc(c)}</i>`).join('');
-    const step = P && s.length ? `<span class="upst" data-i="${i}"><button type="button" data-up="-1" aria-label="${i + 1}줄 여린내기 글자 줄이기">−</button><small>여린내기 ${up}</small><button type="button" data-up="1" aria-label="${i + 1}줄 여린내기 글자 늘리기">＋</button></span>` : '';
-    // 이 줄 끝 마디의 여린내기 자리는 다음 줄 첫 글자가 차지한다 — 줄은 2마디(8박) 그대로, 자리만 앞당겨진다
-    const tail = !P || !s.length ? '' : nx ? `<span class="nx" title="다음 줄 여린내기 자리">${b0 + LB()}마디 ${pos} → ${i + 2}줄 <b>${esc(C.syllables(S.lyrics[i + 1].text).slice(0, nx).join(''))}</b></span>` : i === S.lyrics.length - 1 ? `<span class="nx" title="곡 끝 마디">끝 마디 ${endB}</span>` : '';
-    return `<div class="sline ${l.chorus ? 'chorus' : ''}">
-      <div class="sh"><b>${i + 1}줄</b><span>${where}</span>${l.chorus ? '<em>후렴</em>' : ''}${step}<span class="cnt ${warn}">${s.length}음절</span></div>
-      <div class="sc">${s.length ? (up ? `<span class="pk-lab">${b0}마디 ${pos} <span class="pk-r">${upGlyph(P, up)}</span></span>` : '') + chips + tail : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
+    const u = U2[i], up = Math.min(u.up, s.length), b0 = i * LB(), mel = u.src === 'mel';
+    const ask = i === 0 && P && s.length && u.src === 'none'; // 못갖춘마디 곡인데 1줄에 아직 표시가 없다
+    const where = up ? `${upWhere(i, u)} + ${b0 + 1}–${b0 + LB()}마디` : `${b0 + 1}–${b0 + LB()}마디`;
+    const chips = s.map((c, k) => `${up && k === up ? '<span class="bl" title="마디선 — 다음 글자가 1박(센박)"></span>' : ''}<i${k < up ? ' class="up"' : ''}${mel ? '' : ` data-k="${k}" role="button" tabindex="0" title="${k ? `‘${esc(c)}’ 글자를 1박(센박)에 — 앞 ${k}글자는 여린내기` : '첫 글자를 1박에 — 여린내기 없음'}"`}>${esc(c)}</i>`).join('');
+    const tag = mel ? '<span class="src" title="3단계에서 녹음한 선율의 음표로 정해졌어요 — 고치려면 5단계 가사 붙이기">선율 기준</span>' : u.src === 'mark' ? `<button type="button" class="unmark" data-unmark="${i}">표시 지우기</button>` : '';
+    const nu = U2[i + 1], nx = nu && nu.up ? Math.min(nu.up, C.syllables(S.lyrics[i + 1].text).length) : 0;
+    const tail = !s.length ? '' : nx ? `<span class="nx" title="다음 줄 여린내기 자리">${upWhere(i + 1, nu)} → ${i + 2}줄 <b>${esc(C.syllables(S.lyrics[i + 1].text).slice(0, nx).join(''))}</b></span>` : P && i === S.lyrics.length - 1 ? `<span class="nx" title="곡 끝 마디 — 0마디와 합쳐 한 마디">끝 마디 ${endB}</span>` : '';
+    const hint = ask ? '<span class="ask-t">← 1마디 첫 박(센박)에 오는 글자를 눌러요</span>' : i === 0 && !P && up ? '<span class="ask-t">첫 박 앞에서 시작하면 위에서 못갖춘마디를 골라요</span>' : '';
+    return `<div class="sline ${l.chorus ? 'chorus' : ''}${ask ? ' ask' : ''}" data-i="${i}">
+      <div class="sh"><b>${i + 1}줄</b><span>${where}</span>${l.chorus ? '<em>후렴</em>' : ''}${tag}<span class="cnt ${warn}">${s.length}음절</span></div>
+      <div class="sc">${s.length ? (up ? `<span class="pk-lab">${upWhere(i, u)}</span>` : '') + chips + tail + hint : '<span class="empty">비어 있어요 · 음표도 없으면 반주 마디(전주·간주)</span>'}</div>
       ${warn === 'warn' ? `<p class="w">12음절이 넘으면 ${LB()}마디에 음이 촘촘해져요. 줄을 나누거나 말을 줄여 봐요.</p>` : ''}
     </div>`;
   }).join('');
   const bars = S.lyrics.length * LB();
-  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다.${P ? ` 못갖춘마디(${pos} 시작)라 줄마다 첫 글자 ${cap}개가 앞 마디 ${pos}에 들어가요.` : ''}`;
-  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}${P ? ` · 못갖춘마디 ${C.PICKUPS[P]} — ${pos} 시작` : ''}`;
-  lrowBars();
+  if ($('#s2one')) $('#s2one').textContent = `노랫말을 쓰면 글자가 음절로 나뉘고, 한 줄이 ${LB() === 2 ? '두' : LB() === 4 ? '네' : LB()} 마디로 배치됩니다. 줄마다 1박(센박)에 오는 글자를 누르면 여린내기가 표시돼요.`;
+  if ($('#s2sub')) $('#s2sub').textContent = `글자 1개 = 음표 1개 · 한 줄 = ${LB()}마디 · ${C.meterLabel(S.meter || '4/4')}${P ? ` · 못갖춘마디 ${C.PICKUPS[P]} — 0마디 ${pos} 시작` : ''}`;
+  lrowBars(U2);
   $('#sylSum').innerHTML = `<b>합계</b><span>${S.lyrics.length}줄</span><span>${tot}음절</span><span>${bars}마디</span><span>${bars * C.METER.beats.length}박</span>${P ? `<span title="첫 마디와 끝 마디를 합치면 한 마디">0마디 ${pkName(P)} + 끝 마디 ${endB}</span>` : ''}<small>${C.meterLabel(C.METER.key)} · 최대 ${maxLines()}줄 · ${MAX_BARS}마디</small><button class="btn sm" type="button" id="toS3">다음: 선율 연주 ▶</button>`;
   $('#toS3').onclick = () => go(3);
 }
@@ -637,7 +659,6 @@ $('#pickSel').onchange = e => setPickup(+e.target.value);
 $('#pickSel2').onchange = e => setPickup(+e.target.value);
 function setPickup(P) {
   S.pickup = P; C.METER.pickup = P;
-  S.lyrics.forEach(l => { delete l.up; }); // 여린내기 길이가 바뀌면 줄마다 글자 수도 새 박 자리에 맞춰 다시(v53)
   const first = S.melody.filter(n => n.p != null).sort((a, b) => a.s - b.s)[0];
   if (S.mode === 'mouse' && !S.melody.length) U.mpos = -P;
   save(); refresh();
@@ -724,7 +745,7 @@ function fillPickInto(sel) { sel.innerHTML = Object.keys(C.PICKUPS).map(Number).
 function fillFrom() {
   if ($('#barsNow')) { $('#barsNow').textContent = S.pickup ? `못갖춘마디 + ${totalBars()}마디(끝 마디 ${C.pickupName(C.BAR - S.pickup)}) · 최대 ${MAX_BARS}` : `${totalBars()}마디 · 최대 ${MAX_BARS}`; $('#addBars').textContent = `＋ ${LB()}마디`; $('#addBars').disabled = totalBars() >= MAX_BARS; }
   const sel = $('#recFrom'), lines = Math.ceil(totalBars() / LB());
-  sel.innerHTML = Array.from({ length: lines }, (_, i) => `<option value="${i * LB()}">${i + 1}줄 · ${startName(i * LB())}부터</option>`).join('');
+  sel.innerHTML = Array.from({ length: lines }, (_, i) => `<option value="${i * LB()}">${i + 1}줄 · ${fromLabel(i)}</option>`).join('');
   sel.value = String(fromBar());
 }
 document.addEventListener('click', e => {
@@ -744,7 +765,7 @@ $('#addBars').onclick = () => {
 };
 $('#recFrom').onchange = e => {
   U.recFrom = +e.target.value;
-  if (S.mode === 'mouse') { U.mpos = C.lineStart(U.recFrom / LB()); mposLabel(); }
+  if (S.mode === 'mouse') { const i = U.recFrom / LB(); U.mpos = i === 0 ? -(S.pickup || 0) : C.lineDown(i); mposLabel(); } // 2줄부터는 첫 박에서(여린내기는 ← 로 앞으로)
   U.scrollReq = U.recFrom * C.BAR; drawRoll3();
 };
 function r3() {
@@ -781,7 +802,7 @@ function startRec() {
   const c = SND.audio();
   const tu = 60 / S.tempo / 4, bars = totalBars(), f = fromBar();
   const bus = c.createGain(); bus.connect(SND.master);
-  const P = S.pickup || 0, start = c.currentTime + .15, t0 = start + leadUnits(P) * tu; // 예비박 한 마디(박자대로) · 못갖춘마디면 그다음 마디의 여린내기부터 녹음
+  const P = recWin(f), start = c.currentTime + .15, t0 = start + leadUnits(P) * tu; // 예비박 한 마디(박자대로) · 못갖춘마디면 그다음 마디의 여린내기부터 녹음
   // v46: 가사 줄 끝(예: 8마디)에서 멈추지 않고 멈춤을 누를 때까지(최대 MAX_BARS마디) 녹음 · 메트로놈도 계속
   U.rec = { tempo: S.tempo, from: f, start, t0, P, end: t0 + (MAX_BARS - f) * C.BAR * tu, events: [], on: new Map(), bus, clicks: clickTimes(S.tempo, start, MAX_BARS - f, P), ci: 0, metro: $('#metro').checked };
   feedClicks(U.rec, start + leadUnits(P) * tu + 1.5, .55);
@@ -796,7 +817,7 @@ function recTick() {
   const at = `${U.rec.from / LB() + 1}줄부터 `;
   const pk0 = U.rec.t0 - (U.rec.P || 0) * tu; // 여린내기 자리(녹음 시작)
   if (now < pk0) $('#recState').textContent = countText(now, U.rec.start, U.rec.t0, tu, U.rec.P || 0, U.rec.from);
-  else if (now < U.rec.t0) $('#recState').textContent = `${at}녹음 중 · ${startName(U.rec.from, U.rec.P)}${U.rec.from ? '(여린박)' : ''}`;
+  else if (now < U.rec.t0) $('#recState').textContent = `${at}녹음 중 · ${U.rec.from ? `${U.rec.from}마디 — 여린내기 자리` : `못갖춘마디(0마디 ${pkAt(U.rec.P)})`}`;
   else {
     const s = Math.floor(now - U.rec.t0), bar = U.rec.from + Math.floor((now - U.rec.t0) / (C.BAR * tu)) + 1;
     $('#recState').textContent = `${at}녹음 중 ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} · ${bar}마디`;
@@ -806,7 +827,7 @@ function recTick() {
   setTimeout(recTick, 100);
 }
 function ctxTime(m) { const c = SND.audio(); return c.currentTime - Math.max(0, (performance.now() - (m.time || performance.now())) / 1000); }
-function recOn(m) { const lead = (S.pickup || 0) * 15 / U.rec.tempo, t = ctxTime(m) - U.rec.t0; if (t < -lead - (60 / U.rec.tempo) / 2) return; U.rec.on.set(m.p, { t: Math.max(t, -lead - .05), v: m.v }); } // 여린내기 음은 예비박 끝에서
+function recOn(m) { const lead = (U.rec.P || 0) * 15 / U.rec.tempo, t = ctxTime(m) - U.rec.t0; if (t < -lead - (60 / U.rec.tempo) / 2) return; U.rec.on.set(m.p, { t: Math.max(t, -lead - .05), v: m.v }); } // 여린내기 음은 예비박 끝에서
 function recOff(m) { const o = U.rec.on.get(m.p); if (!o) return; U.rec.on.delete(m.p); U.rec.events.push({ p: m.p, v: o.v, t: o.t, d: Math.max(.03, ctxTime(m) - U.rec.t0 - o.t) }); }
 function stopRec() {
   const r = U.rec; if (!r) return;
@@ -820,9 +841,10 @@ function stopRec() {
   const tu = 60 / r.tempo / 4, off = r.from * C.BAR;
   const fresh = r.events.map(e => ({ p: e.p, v: e.v, t: +(e.t + off * tu).toFixed(4), d: +e.d.toFixed(4) }));
   const { endU, added } = takeEnd(off + Math.max(0, now - r.t0) / tu, Math.max(0, ...fresh.map(e => (e.t + e.d) / tu)));
-  applyTake(fresh, r.tempo, off, endU);
+  applyTake(fresh, r.tempo, off, endU, r.P || 0);
   save(); refresh();
-  const span = `${startName(r.from, r.P)} ~ ${C.barOf(endU - 1) + 1}마디`;
+  const fq = C.quantize(fresh, r.tempo, S.grid || 2, units()).filter(n => n.s >= off - (r.P || 0)), s0 = fq.length ? Math.min(...fq.map(n => n.s)) : off;
+  const span = `${s0 < 0 ? `못갖춘마디(0마디 ${pkAt(-s0)})` : s0 < off ? `${off / C.BAR}마디 ${pkAt(off - s0)}` : `${off / C.BAR + 1}마디`} ~ ${C.barOf(endU - 1) + 1}마디`;
   $('#recState').textContent = `녹음됨 · ${span} · 음 ${fresh.length}개`;
   toast(`${span}를 녹음했어요${added ? ` · 곡이 ${totalBars()}마디로 늘었어요(가사 빈 줄 ${added}개 — 2단계에서 노랫말을 채워요)` : ''} — 4단계에서 박을 맞춰요`);
 }
@@ -836,8 +858,11 @@ function takeEnd(stopAt, noteAt, grow = true) {
   return { endU, added };
 }
 // 녹음한 음(초)을 선율에 넣기 — 건반·흥얼거림 공통. 녹음한 구간만 바꾸고 앞뒤 선율은 그대로 둔다
-function applyTake(fresh, tempo, off, endU) {
-  const tu = 60 / tempo / 4, lo = off - (S.pickup || 0); // 그 줄의 여린내기 자리부터
+function applyTake(fresh, tempo, off, endU, win = off === 0 ? S.pickup || 0 : 0) {
+  // 받는 자리: 첫 박 앞 win칸(1줄은 못갖춘마디, 2줄부터는 여린내기를 받는 앞 마디) — 2줄부터는 학생이 처음 누른 음부터 바꾸고 그 앞(앞 줄의 끝)은 그대로(v55)
+  const tu = 60 / tempo / 4, lo0 = off - win;
+  const q = C.quantize(fresh, tempo, S.grid || 2, units()).filter(n => n.s >= lo0 && n.s < endU);
+  const lo = off > 0 && win > 0 ? Math.min(off, Math.max(lo0, q.length ? Math.min(...q.map(n => n.s)) : off)) : lo0;
   let kept = [];
   if (S.take) {
     const tuOld = 60 / S.take.tempo / 4;
@@ -846,7 +871,7 @@ function applyTake(fresh, tempo, off, endU) {
   }
   S.take = { tempo, events: [...kept, ...fresh].sort((a, b) => a.t - b.t) };
   pushHist();
-  const newNotes = C.quantize(fresh, tempo, S.grid || 2, units()).filter(n => n.s >= lo && n.s < endU);
+  const newNotes = q.filter(n => n.s >= lo);
   const keepNotes = S.melody.filter(n => n.s < lo || n.s >= endU).map(n => (n.s < lo && n.s + n.d > lo ? { ...n, d: lo - n.s } : n));
   const all = [...keepNotes, ...newNotes].sort((a, b) => a.s - b.s);
   for (let i = 0; i < all.length - 1; i++) if (all[i].s + all[i].d > all[i + 1].s) all[i].d = all[i + 1].s - all[i].s;
@@ -919,7 +944,7 @@ async function humStart() {
   U.humBusy = false;
   const tu0 = 60 / S.tempo / 4, f = fromBar();
   // v46: 흥얼거림도 가사 줄 끝에서 멈추지 않고 멈춤을 누를 때까지(최대 MAX_BARS마디) · 메트로놈도 계속
-  const P = S.pickup || 0, start = c.currentTime + .25, t0 = start + leadUnits(P) * tu0, end = t0 + (MAX_BARS - f) * C.BAR * tu0;
+  const P = recWin(f), start = c.currentTime + .25, t0 = start + leadUnits(P) * tu0, end = t0 + (MAX_BARS - f) * C.BAR * tu0;
   const bus = c.createGain(); bus.connect(SND.master);
   U.hum = { rec, start, t0, end, P, from: f, tempo: S.tempo, live: [], bus, clicks: clickTimes(S.tempo, start, MAX_BARS - f, P), ci: 0, metro: $('#humMetro').checked };
   feedClicks(U.hum, t0 + 1.5, .5);
@@ -936,7 +961,7 @@ function humTick() {
   if (now < h.t0 - h.P * tu) $('#humState').textContent = countText(now, h.start, h.t0, tu, h.P, h.from);
   else {
     const sec = Math.floor(Math.max(0, now - h.t0)), bar = h.from + Math.floor((now - h.t0) / (C.BAR * tu)) + 1;
-    $('#humState').textContent = now < h.t0 ? `녹음 중 · ${startName(h.from, h.P)}${h.from ? '(여린박)' : ''}` : `녹음 중 ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} · ${bar}마디`;
+    $('#humState').textContent = now < h.t0 ? `녹음 중 · ${h.from ? `${h.from}마디 — 여린내기 자리` : `못갖춘마디(0마디 ${pkAt(h.P)})`}` : `녹음 중 ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} · ${bar}마디`;
     const u = h.from * C.BAR + (now - h.t0) / tu;
     if (midi != null) { const p = Math.round(midi), last = h.live[h.live.length - 1]; if (last && last.p === p && u - (last.s + last.d) < .8) last.d = u - last.s; else h.live.push({ p, s: u, d: .3 }); }
   }
@@ -968,7 +993,7 @@ async function humStop() {
     $('#humState').textContent = 'MP3를 만드는 중…';
     const mp3 = await SND.encodeMp3([HUM.normalize(pcm)], sr, 128);
     if (humOut && humOut.url) URL.revokeObjectURL(humOut.url);
-    humOut = { mp3, url: URL.createObjectURL(mp3), events, notes, from: h.from, tempo: h.tempo, endU, secs: now - h.t0 };
+    humOut = { mp3, url: URL.createObjectURL(mp3), events, notes, from: h.from, win: h.P || 0, tempo: h.tempo, endU, secs: now - h.t0 };
     const s = Math.round(humOut.secs);
     $('#humState').textContent = `녹음됨 · ${Math.floor(s / 60)}분 ${s % 60}초 · 음 ${notes.length}개`;
     humShow();
@@ -998,7 +1023,7 @@ $('#humMp3').onclick = () => { if (humOut) download(humOut.mp3, fileBase() + '_�
 $('#humUse').onclick = () => {
   const o = humOut; if (!o || !o.notes.length) return toast('찾은 음이 없어요 — 조금 더 크고 길게 불러 봐요');
   const last = C.barOf(o.endU - 1) + 1;
-  const doit = () => { const added = growTo(o.endU); applyTake(o.events, o.tempo, o.from * C.BAR, Math.min(o.endU, units())); save(); refresh(); toast(`${o.from + 1}~${last}마디에 흥얼거린 선율을 넣었어요${added ? ` · 곡이 ${totalBars()}마디로 늘었어요(가사 빈 줄 ${added}개 — 2단계에서 노랫말을 채워요)` : ''} — 4단계에서 박을 맞춰요`); };
+  const doit = () => { const added = growTo(o.endU); applyTake(o.events, o.tempo, o.from * C.BAR, Math.min(o.endU, units()), o.win != null ? o.win : (o.from ? 0 : S.pickup || 0)); save(); refresh(); toast(`${o.from + 1}~${last}마디에 흥얼거린 선율을 넣었어요${added ? ` · 곡이 ${totalBars()}마디로 늘었어요(가사 빈 줄 ${added}개 — 2단계에서 노랫말을 채워요)` : ''} — 4단계에서 박을 맞춰요`); };
   if (S.melody.some(n => n.s >= o.from * C.BAR && n.s < o.endU)) ask(`${o.from + 1}~${last}마디의 선율이 흥얼거린 선율로 바뀌어요. 바꿀까요?`, doit, '바꾸기'); else doit();
 };
 
@@ -1149,7 +1174,7 @@ $('#noteTools').addEventListener('click', e => {
 });
 
 // ── 5 가사 붙이기 ── (v38: 쉽게 — 줄마다 노랫말 바로 고치기 · 자동 맞추기 · 줄 듣기, 음표 칸을 누르면 그 자리에서 고치는 단추)
-const lineNotes = li => S.melody.filter(n => n.p != null && n.s >= C.lineStart(li) && n.s < C.lineStart(li + 1)).sort((a, b) => a.s - b.s);
+const lineNotes = li => { const B = C.lineBounds(S.melody, S.lyrics); return S.melody.filter(n => n.p != null && n.s >= B[li] && n.s < B[li + 1]).sort((a, b) => a.s - b.s); };
 const onBeat = u => { const b = C.barOf(u); return C.beatStarts().includes(u - C.barStart(b)); };
 // 음 나누기: 같은 음 둘로(앞을 길게) — 글자 하나를 더 받을 자리
 function splitNote(n) {
@@ -1225,7 +1250,7 @@ function r5Lines() {
       ? `<div class="lyfix" data-li="${li}"><span>글자가 <b>${diff}개</b> 남아요</span><button type="button" data-fit="split" title="긴 음을 같은 음 둘로 나눠 글자 자리를 만들어요">✂ 긴 음 나눠 넣기</button><button type="button" data-fit="pair" title="음 하나에 글자 둘을 붙여요">한 음에 두 글자</button><small>또는 위 칸에서 낱말을 줄여요</small></div>`
       : `<div class="lyfix" data-li="${li}"><span>음표가 <b>${-diff}개</b> 남아요</span><button type="button" data-fit="ext" title="앞 글자를 다음 음까지 늘여 불러요(⌒)">⌒ 앞 글자 늘이기</button><button type="button" data-fit="merge" title="음 둘을 하나로 합쳐요">음 합치기</button><small>또는 위 칸에 낱말을 더해요</small></div>`) : '';
     return `<div class="lyline ${rep.ok ? 'ok' : 'bad'}${rep.rest ? ' rest' : ''}" data-li="${li}">
-      <div class="lh"><b>${li + 1}줄</b><span class="bars">${S.pickup ? `${startName(li * LB())} + ` : ''}${li * LB() + 1}–${li * LB() + LB()}마디</span>
+      <div class="lh"><b>${li + 1}줄</b><span class="bars">${report[li] && report[li].up ? `${li === 0 ? (S.pickup ? `못갖춘마디(0마디 ${pkAt(S.pickup)})` : '0마디') : upWhere(li, { at: report[li].upAt })} + ` : ''}${li * LB() + 1}–${li * LB() + LB()}마디</span>
         <input class="lyin" data-li="${li}" value="${esc(l.text)}" maxlength="40" placeholder="이 줄 노랫말을 써요" aria-label="${li + 1}줄 노랫말" autocomplete="off">
         ${ns.length ? `<button type="button" class="lyplay" data-play="${li}" title="이 줄 듣기">▶</button>` : ''}<em class="lyst">${st}</em></div>
       <div class="cells">${cells || `<span class="empty">${rep.rest ? '노랫말·음표 없음 · 반주 마디' : '이 줄에 음표가 없어요 — 3·4단계에서 음을 넣어요'}</span>`}</div>${extra}${fix}</div>`;
@@ -1264,7 +1289,7 @@ function lySelect(id, sound = true) {
 }
 function lyOp(op) {
   const n = S.melody.find(x => x.id === U.lySel); if (!n) return;
-  const li = C.lineOf(n.s), ns = lineNotes(li), i = ns.indexOf(n);
+  const li = Math.max(0, C.lineAt(C.lineBounds(S.melody, S.lyrics), n.s)), ns = lineNotes(li), i = ns.indexOf(n);
   if (op === 'close') return lySelect(null);
   if ((op === 'e' || op === 'merge') && i <= 0) return toast(op === 'e' ? '줄의 첫 음은 앞 글자를 늘일 수 없어요' : '줄의 첫 음은 앞 음과 합칠 수 없어요');
   if (op === 'split' && n.d < 2) return toast('16분음표는 더 나눌 수 없어요');
@@ -1324,7 +1349,8 @@ document.addEventListener('keydown', e => {
 });
 // 줄 듣기 — 부르는 음표 칸에 불이 들어온다
 function lyPlay(li, btn) {
-  playWith(btn, [{ inst: 'voice', notes: S.melody }], { from: C.lineStart(li), to: C.lineStart(li + 1) });
+  const LBp = C.lineBounds(S.melody, S.lyrics);
+  playWith(btn, [{ inst: 'voice', notes: S.melody }], { from: LBp[li], to: LBp[li + 1] });
   const tick = () => {
     const pos = SND.position(), cells = $$(`#lyEdit .cell[data-li="${li}"]`);
     if (pos == null || !SND.isPlaying()) { cells.forEach(x => x.classList.remove('now')); return; }

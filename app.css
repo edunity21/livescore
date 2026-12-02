@@ -936,3 +936,11 @@ button.cell{font:inherit;color:inherit;margin:0}
 .sc .pk-lab .pk-r,.pk0 .pk0-r{font-weight:800;color:#7A5410;letter-spacing:.04em}
 .sc .nx{align-self:center;margin-left:6px;padding:2px 8px;border:1px dashed #E3C27A;border-radius:999px;font-size:11px;font-weight:650;color:#9A6B1F;background:#FFFBF2;white-space:nowrap}
 .sc .nx b{color:#7A5410;font-weight:800}
+/* v55: 줄마다 여린내기 — 1박(센박)에 오는 글자 누르기 · 선율 기준 · 표시 지우기 */
+.sc i[data-k]{cursor:pointer;transition:border-color .12s,transform .12s}
+.sc i[data-k]:hover,.sc i[data-k]:focus-visible{border-color:#C9A04A;transform:translateY(-1px);outline:none}
+.sline.ask .sc i[data-k]{border-style:dashed;border-color:#E3C27A}
+.sc .ask-t{align-self:center;margin-left:6px;font-size:11.5px;font-weight:700;color:#9A6B1F}
+.sh .src{font-size:11px;font-weight:700;color:#31684F;background:#EAF3EE;border-radius:999px;padding:1px 8px}
+.sh .unmark{font:inherit;font-size:11px;font-weight:650;color:var(--mute);background:none;border:0;padding:0 2px;text-decoration:underline;cursor:pointer}
+.sh .unmark:hover{color:var(--ink)}

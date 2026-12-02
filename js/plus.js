@@ -149,8 +149,8 @@ export function karaLines(C, melody, lyrics) {
   const sorted = melody.filter(n => n.p != null).sort((a, b) => a.s - b.s);
   return lyrics.map((l, li) => {
     const syl = [];
-    sorted.filter(n => n.s >= C.lineStart(li) && n.s < C.lineStart(li + 1)).forEach(n => {
-      const m = map.get(n.id); if (!m) return;
+    sorted.forEach(n => {
+      const m = map.get(n.id); if (!m || m.line !== li) return; // 줄 경계는 가사 흐름(C.lineBounds)을 따른다(v55)
       if (m.kind === 'syl' && m.text) syl.push({ t: m.text, s: n.s, e: n.s + n.d, w: !!m.wEnd }); // w: 낱말 끝 → 뒤에 띄어쓰기(v37)
       else if (m.kind === 'ext' && syl.length) syl[syl.length - 1].e = n.s + n.d;
     });

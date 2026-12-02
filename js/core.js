@@ -382,14 +382,65 @@ export function cutPieces(pieces, cuts) {
 // 반환: Map(note.id → {text, kind:'syl'|'ext'|'none'}), 줄별 점검
 export function lineStart(li, lb = METER.lineBars) { return (BARMAP.list.length ? barStart(li * lb) : li * BAR * lb) - METER.pickup; }
 export function lineOf(s, lb = METER.lineBars) { return BARMAP.list.length ? Math.floor(barOf(s + METER.pickup) / lb) : Math.floor((s + METER.pickup) / (BAR * lb)); }
+// ── 줄 경계(v55): 줄마다 여린내기가 다를 수 있다 ──
+//  · 못갖춘마디(METER.pickup)는 곡의 첫 마디(0마디)뿐 — 1줄은 거기서 시작하고, 곡 끝은 그만큼 짧다.
+//  · 2줄부터는 줄마다 따로: 첫 박(센박)에서 시작하거나, 앞 마디 안 어디서든 여린내기로 시작한다(곡마다·줄마다 다름).
+//  · 선율이 있으면 줄 i의 시작(경계)을 '앞 마디 안의 음표 자리 + 첫 박' 후보 중에서 고른다 —
+//    줄마다 '글자 수 = 음표 자리 수'가 가장 잘 맞는 조합(동적 계획법). 노랫말이 빈 줄은 따지지 않는다.
+//    점수가 같으면 학생 표시(line.up: 첫 박 앞 글자 수)에 가까운 쪽, 표시가 없으면 여린내기가 짧은 쪽.
+//  · 선율이 없으면 경계는 첫 박(화면의 여린내기 표시는 학생 표시 line.up으로).
+export function lineDown(li, lb = METER.lineBars) { return BARMAP.list.length ? barStart(li * lb) : li * BAR * lb; }
+const LBC = { key: null, val: null };
+export function lineBounds(melody, lines, lb = METER.lineBars) {
+  const n = lines.length, P = METER.pickup;
+  const notes = melody.filter(x => x.p != null).sort((a, b) => a.s - b.s);
+  const key = [lb, P, BAR, BARMAP.list.length ? JSON.stringify(BARMAP.list) : '', lines.map(l => `${l.text}\u0001${l.up ?? ''}`).join('\u0002'), notes.map(x => `${x.s},${x.lx || ''}`).join(';')].join('|');
+  if (LBC.key === key) return LBC.val;
+  const B = new Array(n + 1);
+  B[0] = lineDown(0, lb) - P; B[n] = lineDown(n, lb) - P;
+  // 음표 자리 셈: 'x'(글자 없음) 0 · 'e'(앞 글자 늘임) 0(단, 줄의 첫 음이면 1) · 'd'(두 글자) 2 · 그 밖 1
+  const W = notes.map(x => (x.lx === 'x' || x.lx === 'e' ? 0 : x.lx === 'd' ? 2 : 1));
+  const pre = [0]; W.forEach((w, i) => pre.push(pre[i] + w));
+  const idx = s => { let lo = 0, hi = notes.length; while (lo < hi) { const m = (lo + hi) >> 1; if (notes[m].s < s) lo = m + 1; else hi = m; } return lo; };
+  const slots = (a, b) => { const i = idx(a), j = idx(b); if (j <= i) return 0; return pre[j] - pre[i] + (notes[i].lx === 'e' ? 1 : 0); };
+  const need = lines.map(l => syllables(l.text).length);
+  // 후보: 줄 i(≥1)의 첫 박 D와, 앞 마디(D − 그 마디 길이 ~ D) 안에서 글자를 받을 수 있는 음표의 시작
+  const cands = [[B[0]]];
+  for (let i = 1; i < n; i++) {
+    const D = lineDown(i, lb), lo = D - barLen(i * lb - 1), c = [D];
+    for (let k = idx(lo); k < notes.length && notes[k].s < D; k++) if (notes[k].lx !== 'e' && notes[k].lx !== 'x' && !c.includes(notes[k].s)) c.push(notes[k].s);
+    cands.push(c);
+  }
+  cands.push([B[n]]);
+  const prior = (i, c) => { if (i <= 0 || i >= n) return 0; const up = slots(c, lineDown(i, lb)), m = lines[i].up; return m != null && m !== '' ? .3 * Math.abs(up - +m) : .01 * up; };
+  const cost = (i, a, b) => (need[i] ? Math.abs(slots(a, b) - need[i]) : 0);
+  const V = [cands[0].map(() => 0)], BK = [cands[0].map(() => -1)];
+  for (let i = 1; i <= n; i++) {
+    const v = [], bk = [];
+    cands[i].forEach(c => {
+      let bv = Infinity, bi = 0;
+      cands[i - 1].forEach((a, k) => { if (a > c) return; const x = V[i - 1][k] + cost(i - 1, a, c) + prior(i, c); if (x < bv - 1e-9) { bv = x; bi = k; } });
+      v.push(bv); bk.push(bi);
+    });
+    V.push(v); BK.push(bk);
+  }
+  for (let i = n, k = 0; i >= 0; i--) { B[i] = cands[i][k]; k = BK[i][k]; }
+  LBC.key = key; LBC.val = B;
+  return B;
+}
+// 음 자리 s가 몇째 줄인지(줄 경계 기준) — 어느 줄에도 없으면 −1
+export function lineAt(B, s) { for (let i = 0; i < B.length - 1; i++) if (s >= B[i] && s < B[i + 1]) return i; return -1; }
 export function lyricFlow(melody, lines, linesBars = METER.lineBars) {
   const map = new Map();
   const report = [];
   const span = BAR * linesBars, P = METER.pickup;
   const sorted = [...melody].filter(n => n.p != null).sort((a, b) => a.s - b.s);
+  const LBND = lineBounds(melody, lines, linesBars);
   lines.forEach((line, li) => {
     const syl = syllables(line.text);
-    const inLine = sorted.filter(n => n.s >= lineStart(li, linesBars) && n.s < lineStart(li + 1, linesBars));
+    const inLine = sorted.filter(n => n.s >= LBND[li] && n.s < LBND[li + 1]);
+    const down = lineDown(li, linesBars); let up = 0; // 첫 박 앞(여린내기)에서 부르는 글자 수
+    { let k = 0; inLine.forEach((n, i) => { if (n.s >= down) return; if (n.lx === 'x' || (n.lx === 'e' && i > 0)) return; k += n.lx === 'd' ? 2 : 1; }); up = Math.min(k, syl.length); }
     const brk = []; { let j = -1; for (const ch of line.text || '') { if (/[\p{L}\p{N}]/u.test(ch)) { j++; brk[j] = false; } else if (j >= 0 && /\s/.test(ch)) brk[j] = true; } } // 낱말 끝(띄어쓰기 앞) 글자
     let k = 0, slots = 0;
     inLine.forEach((n, i) => {
@@ -404,7 +455,7 @@ export function lyricFlow(melody, lines, linesBars = METER.lineBars) {
     });
     // 노랫말도 음표도 없는 줄 = 반주만 나오는 마디(전주·간주·후주) → 맞은 줄로 본다
     const rest = !syl.length && !inLine.length;
-    report.push({ line: li, syl: syl.length, slots, notes: inLine.length, ok: rest || (syl.length === slots && syl.length > 0), rest, extra: syl.slice(slots) });
+    report.push({ line: li, syl: syl.length, slots, notes: inLine.length, ok: rest || (syl.length === slots && syl.length > 0), rest, extra: syl.slice(slots), start: LBND[li], down, up, upAt: inLine.length && inLine[0].s < down ? inLine[0].s : null });
   });
   return { map, report };
 }
@@ -413,9 +464,10 @@ export function lyricFlow(melody, lines, linesBars = METER.lineBars) {
 // text: 글자(한 음에 두 글자까지) · '' 지우기 · '_' 앞 글자를 늘이기 — 띄어쓰기는 원래 노랫말의 자리를 지킨다
 export function setNoteLyric(melody, lines, id, text) {
   const n = melody.find(x => x.id === id); if (!n || n.p == null) return null;
-  const li = Math.max(0, lineOf(n.s)); while (lines.length <= li) lines.push({ text: '', chorus: false });
+  let B = lineBounds(melody, lines), li = lineAt(B, n.s);
+  if (li < 0) { li = Math.max(0, lineOf(n.s)); while (lines.length <= li) lines.push({ text: '', chorus: false }); B = lineBounds(melody, lines); }
   const span = LINE, P = METER.pickup;
-  const inLine = melody.filter(x => x.p != null && x.s >= lineStart(li) && x.s < lineStart(li + 1)).sort((a, b) => a.s - b.s);
+  const inLine = melody.filter(x => x.p != null && x.s >= B[li] && x.s < B[li + 1]).sort((a, b) => a.s - b.s);
   const { map } = lyricFlow(melody, lines);
   const src = lines[li].text || '', all = syllables(src);
   const gap = []; let k = -1; for (const ch of src) { if (/[\p{L}\p{N}]/u.test(ch)) { k++; gap[k] = ''; } else if (k >= 0) gap[k] += ch; }
@@ -450,7 +502,7 @@ export function setNoteLyric(melody, lines, id, text) {
 export function placeSyllable(melody, lines, li, j, targetId) {
   const span = LINE, P = METER.pickup;
   for (let guard = 0; guard < 24; guard++) {
-    const notes = melody.filter(n => n.p != null && n.s >= lineStart(li) && n.s < lineStart(li + 1)).sort((a, b) => a.s - b.s);
+    const LB0 = lineBounds(melody, lines), notes = melody.filter(n => n.p != null && n.s >= LB0[li] && n.s < LB0[li + 1]).sort((a, b) => a.s - b.s);
     const ti = notes.findIndex(n => n.id === targetId);
     if (ti < 0) return;
     const { map } = lyricFlow(melody, lines);
@@ -1025,7 +1077,7 @@ export function layoutOf(melody, lines, chords, intro, bars) {
   const seen = {};
   let prev = null;
   // 가사도 노래 음도 없는 줄 = 악기만 나오는 간주·후주
-  const empty = li => !syllables(lines[li].text).length && !melody.some(n => n.p != null && n.s >= lineStart(li) && n.s < lineStart(li + 1));
+  const LBE = lineBounds(melody, lines), empty = li => !syllables(lines[li].text).length && !melody.some(n => n.p != null && n.s >= LBE[li] && n.s < LBE[li + 1]);
   lines.forEach((l, li) => {
     const nm = empty(li) && li > 0 ? (lines.slice(li).every((_, k) => empty(li + k)) ? 'Outro' : 'Interlude') : l.chorus ? 'Chorus' : 'Verse';
     if (nm === prev) return;
