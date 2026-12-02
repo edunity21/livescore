@@ -10,7 +10,7 @@ const SR = 44100;
 const MODELS = [
   { id: 'htdemucs', precision: 'fp16', mb: 85, name: '4트랙 — 보컬 · 드럼 · 베이스 · 나머지', note: 'HTDemucs · 처음 한 번 약 85MB · 가장 고른 품질(추천)' },
   { id: 'htdemucs_6s', precision: 'fp16', mb: 56, name: '6트랙 — 보컬 · 드럼 · 베이스 · 기타 · 피아노 · 나머지', note: 'HTDemucs 6s · 처음 한 번 약 56MB · 악기를 더 잘게(피아노·기타는 조금 덜 깔끔)' },
-  { id: 'scnet_small', precision: 'fp16', mb: 27, name: '빠르게 4트랙', note: 'SCNet small · 처음 한 번 약 27MB · 느린 컴퓨터·태블릿용' },
+  { id: 'scnet_small', precision: 'fp16', mb: 27, name: '가볍게 4트랙', note: 'SCNet small · 처음 받는 파일이 가장 작음(약 27MB) — 인터넷이 느린 곳용 · 계산은 4트랙보다 느릴 수 있음' },
 ];
 const KO = { vocals: '보컬', drums: '드럼', bass: '베이스', other: '나머지 악기', guitar: '기타', piano: '피아노', inst: '반주(MR)' };
 const SUB = { vocals: '노래 목소리', inst: '보컬을 뺀 전체 — 노래 연습·발표용' };
@@ -58,7 +58,7 @@ $('#sample').onclick = async () => {
 let gpu = null;
 (async () => {
   try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { gpu = false; }
-  $('#env').innerHTML = gpu ? '✅ 이 컴퓨터는 <b>WebGPU</b>(그래픽 장치)로 계산해요 — 3분 곡이 보통 1~3분.' : '⚠️ 이 브라우저는 WebGPU를 쓸 수 없어 <b>CPU</b>로 계산해요 — 3분 곡이 10분 넘게 걸릴 수 있어요. 크롬 최신판을 쓰거나 \'빠르게 4트랙\'을 골라요.';
+  $('#env').innerHTML = gpu ? '✅ 이 컴퓨터는 <b>WebGPU</b>(그래픽 장치)로 계산해요 — 곡 길이의 1~2배쯤 걸려요(3분 곡 3~6분, 컴퓨터에 따라 다름).' : '⚠️ 이 브라우저는 WebGPU를 쓸 수 없어 <b>CPU</b>로 계산해요 — 3분 곡이 15분 넘게 걸릴 수 있어요. 크롬·엣지 최신판을 쓰거나 1분 정도로 잘라서 나눠요.';
   $('#env').innerHTML += '<br>모델은 처음 한 번만 받아 이 브라우저에 저장해요. 음원은 이 컴퓨터 밖으로 나가지 않아요.';
 })();
 function prog(f, m) { $('#prog').classList.add('on'); $('#bar').style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; if (m) $('#msg').textContent = m; }
@@ -88,7 +88,7 @@ $('#go').onclick = async () => {
     showMix();
   } catch (e) {
     if (ab.signal.aborted) prog(0, '그만뒀어요');
-    else { console.error(e); prog(0, `나누지 못했어요 — ${String(e && e.message || e).slice(0, 140)}`); toast(gpu ? '그래픽 메모리가 모자랄 수 있어요 — \'빠르게 4트랙\'으로 다시 해 봐요' : '컴퓨터 메모리가 모자랄 수 있어요 — 더 짧은 곡이나 \'빠르게 4트랙\'으로'); }
+    else { console.error(e); prog(0, `나누지 못했어요 — ${String(e && e.message || e).slice(0, 140)}`); toast(gpu ? '그래픽 메모리가 모자랄 수 있어요 — 곡을 짧게 잘라 다시 해 봐요' : '컴퓨터 메모리가 모자랄 수 있어요 — 더 짧은 곡으로 다시 해 봐요'); }
   } finally {
     ST.busy = false; ST.abort = null; $('#go').disabled = false; $('#cancel').hidden = true;
     try { if (sep) await sep.unload(); } catch (e) { }
