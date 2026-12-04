@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=58';
-import * as SND from './sound.js?v=58';
-import * as MIDI from './midi.js?v=58';
-import * as SC from './score.js?v=58';
-import * as HUM from './hum.js?v=58';
+import * as C from './core.js?v=59';
+import * as SND from './sound.js?v=59';
+import * as MIDI from './midi.js?v=59';
+import * as SC from './score.js?v=59';
+import * as HUM from './hum.js?v=59';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=58';
-import * as PLUS from './plus.js?v=58';
-import * as ORCH from './orch.js?v=58';
-import * as CAM from './cam.js?v=58';
-import * as A2S from './a2s.js?v=58';
-import * as A2Q from './a2q.js?v=58';
-import * as MXL from './mxl.js?v=58';
+import { createEditor, activeEditor } from './editor.js?v=59';
+import * as PLUS from './plus.js?v=59';
+import * as ORCH from './orch.js?v=59';
+import * as CAM from './cam.js?v=59';
+import * as A2S from './a2s.js?v=59';
+import * as A2Q from './a2q.js?v=59';
+import * as MXL from './mxl.js?v=59';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1411,11 +1411,19 @@ $('#playSong5').onclick = e => playWith(e.currentTarget, [{ inst: 'voice', notes
 function chipsGroup(box, obj, sel, multi) {
   box.innerHTML = Object.entries(obj).map(([k, v]) => `<button type="button" data-k="${k}" class="${(multi ? sel.includes(k) : sel === k) ? 'on' : ''}" aria-pressed="${multi ? sel.includes(k) : sel === k}">${typeof v === 'string' ? v : v.name}</button>`).join('');
 }
+// 코드 범위(v59): 고전 화성 4단계 + 실용음악 화성 진행 12가지 — 고른 진행의 보기를 바로 밑에
+function chordRangeUI(sel) {
+  const ch = (o, f = x => x) => Object.entries(o).map(([k, v]) => `<button type="button" data-k="${k}" class="${sel === k ? 'on' : ''}" aria-pressed="${sel === k}" title="${esc(f(v, true))}">${esc(f(v))}</button>`).join('');
+  const P = C.PRAC_RANGE[sel];
+  $('#optRange').innerHTML = `<div class="rg"><em>고전 화성</em><div class="seg2">${ch(C.CHORD_RANGE_CLASSIC)}</div></div>
+    <div class="rg"><em>실용음악 화성 진행</em><div class="seg2">${ch(C.PRAC_RANGE, (v, t) => t ? v.desc : v.name)}</div></div>
+    <p class="rg-d">${P ? `<b>${esc(P.name)}</b> ${esc(P.desc)} — 노래 음이 허락하는 자리에서만 이 진행으로 기울어요` : '고전 화성학 — 노래 음에 맞는 화음을 고르고, 넓은 범위일수록 반음계 화음까지 써요'}</p>`;
+}
 function r6() {
   const st = S.arr.settings;
   chipsGroup($('#optGenre'), C.GENRES, st.genre);
   chipsGroup($('#optMood'), C.MOODS, st.mood);
-  chipsGroup($('#optRange'), C.CHORD_RANGE, st.range || 'all');
+  chordRangeUI(st.range || 'all');
   chipsGroup($('#optPer'), { auto: '편곡마다 다르게', ...C.CHORD_PER }, String(st.perBar || 'auto'));
   ensUI();
   $('#scene').value = S.arr.scene || ''; $('#pickWhy').value = S.arr.why || '';
@@ -1573,14 +1581,14 @@ function chordVer() { return S.arr.versions.find(x => x.id === U.edVer) || chose
 function chordUI() {
   const v = chordVer(), box = $('#chordBox');
   const st = S.arr.settings;
-  $('#hRange').innerHTML = Object.entries(C.CHORD_RANGE).map(([k, t]) => `<option value="${k}" ${k === (st.range || 'all') ? 'selected' : ''}>${t}</option>`).join('');
+  { const o = (obj, f) => Object.entries(obj).map(([k, t]) => `<option value="${k}" ${k === (st.range || 'all') ? 'selected' : ''}>${f(t)}</option>`).join(''); $('#hRange').innerHTML = `<optgroup label="고전 화성">${o(C.CHORD_RANGE_CLASSIC, t => t)}</optgroup><optgroup label="실용음악 화성 진행">${o(C.PRAC_RANGE, t => t.name + ' — ' + t.desc)}</optgroup>`; }
   $('#hPer').innerHTML = [['auto', '편곡마다 다르게'], ...Object.entries(C.CHORD_PER)].map(([k, t]) => `<option value="${k}" ${String(k) === String(st.perBar || 'auto') ? 'selected' : ''}>${t}</option>`).join('');
   box.dataset.v = v ? v.id : ''; // 이 칸이 보여 주는 편곡 — 고를 때 이 편곡만 고친다(v42)
   if (!v || !v.chords || !v.chords.length) { box.innerHTML = '<p class="empty">편곡을 만들면 마디마다 코드가 여기에 나와요.</p>'; return; }
   const key = v.key || S.key, voc = v.source === 'suno' ? (v.vocal || []) : S.melody;
   const fit = C.chordFit(voc, v.chords, key);
   $('#chordWho').textContent = `${v.id} · ${v.name} · ${KN(key)}`;
-  const opt = c => { const lk = c.k || key, cur = C.chordDeg(c), mi = !!c.mi, sh = mi ? 9 : 0; return C.CHORD_GROUPS.map((g, gi) => `<optgroup label="${g}">${(mi ? C.CHORD_POOL_MIN : C.CHORD_POOL).filter(d => d.g === gi).map(d => `<option value="${esc(d.name)}" ${cur && cur.name === d.name ? 'selected' : ''}>${C.chordName({ r: C.pc(d.r + sh), q: d.q, deg: d.name, ...(mi ? { mi: 1 } : {}), ...(d.b != null ? { b: C.pc(d.b + sh) } : {}) }, lk)} · ${d.name}${d.label ? ' (' + d.label + ')' : ''}</option>`).join('')}</optgroup>`).join(''); };
+  const opt = c => { const lk = c.k || key, cur = C.chordDeg(c), mi = !!c.mi, sh = mi ? 9 : 0; return C.CHORD_GROUPS.map((g, gi) => `<optgroup label="${g}">${(mi ? C.CHORD_POOL_MIN : C.CHORD_POOL).filter(d => C.groupOf(d) === gi).map(d => `<option value="${esc(d.name)}" ${cur && cur.name === d.name ? 'selected' : ''}>${C.chordName({ r: C.pc(d.r + sh), q: d.q, deg: d.name, ...(mi ? { mi: 1 } : {}), ...(d.b != null ? { b: C.pc(d.b + sh) } : {}) }, lk)} · ${d.name}${d.label ? ' (' + d.label + ')' : ''}</option>`).join('')}</optgroup>`).join(''); };
   const list = v.chords.map((c, i) => [c, i]).filter(([c]) => c.s >= 0);
   // 마디마다 한 칸 — 그 안에 코드가 여럿이면 나란히
   const bars = new Map(); list.forEach(([c, i]) => { const b = Math.floor(c.s / C.BAR); if (!bars.has(b)) bars.set(b, []); bars.get(b).push([c, i]); });
@@ -1627,7 +1635,7 @@ $('#chordBox').addEventListener('click', e => {
     afterChords(v, i);
   }
 });
-$('#hRange').onchange = e => { S.arr.settings.range = e.target.value; save(); chipsGroup($('#optRange'), C.CHORD_RANGE, S.arr.settings.range); };
+$('#hRange').onchange = e => { S.arr.settings.range = e.target.value; save(); chordRangeUI(S.arr.settings.range); };
 $('#hPer').onchange = e => { S.arr.settings.perBar = e.target.value; save(); chipsGroup($('#optPer'), { auto: '편곡마다 다르게', ...C.CHORD_PER }, String(S.arr.settings.perBar)); };
 // 이 설정으로 코드 다시 붙이기(고른 편곡 하나)
 $('#reHarm').onclick = () => {

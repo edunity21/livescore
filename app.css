@@ -281,6 +281,8 @@ button,select,label,input,summary,[data-ci]{touch-action:manipulation}
 .tabs button small{margin-left:5px}
 .tabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .opt{display:grid;grid-template-columns:70px 1fr;gap:10px;align-items:center;margin:12px 0}
+.opt:has(.rgbox){align-items:start}
+.opt:has(.rgbox) .lab{padding-top:12px}
 .opt .lab{font-size:13px;font-weight:650;color:var(--ink-2)}
 .lock{margin-top:14px;font-size:14px;font-weight:650;background:var(--brand-soft);color:var(--brand);padding:10px 14px;border-radius:var(--r)}
 .howto{counter-reset:h;margin-bottom:12px}
@@ -944,3 +946,12 @@ button.cell{font:inherit;color:inherit;margin:0}
 .sh .src{font-size:11px;font-weight:700;color:#31684F;background:#EAF3EE;border-radius:999px;padding:1px 8px}
 .sh .unmark{font:inherit;font-size:11px;font-weight:650;color:var(--mute);background:none;border:0;padding:0 2px;text-decoration:underline;cursor:pointer}
 .sh .unmark:hover{color:var(--ink)}
+
+/* 코드 범위: 고전 화성 + 실용음악 화성 진행(v59) */
+#optRange{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+#optRange .rg{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+#optRange .rg>em{font-style:normal;font-size:12px;font-weight:700;color:var(--mute);width:108px;padding-top:12px;flex:none}
+#optRange .rg .seg2{flex:1;min-width:0}
+#optRange .rg-d{font-size:12.5px;color:var(--ink-2);margin:0;line-height:1.5}
+#optRange .rg-d b{color:var(--brand)}
+@media (max-width:720px){ #optRange .rg>em{width:100%;padding-top:0} }

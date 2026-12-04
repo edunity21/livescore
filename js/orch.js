@@ -3,7 +3,7 @@
 //   기타는 한 사람에 한 보표(1 = 리듬·코드, 2 = 리드·아르페지오), 드럼은 두 손 + 큰북
 // · MIDI(수노 스템)는 그대로 옮기지 않고 재료(화음·리듬·윤곽)로만 써서 이 규칙으로 다시 계산한다
 // · 구간(Intro/Verse/Chorus)마다 역할·셈여림·주법을 정한다 — 소리가 조금 비어도 실제로 연주할 수 있는 악보
-import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts, baseGenre, baseMood } from './core.js?v=58';
+import { BAR, LINE, KEYS, MAJOR, pc, chordTones, bassOf, keyAtS, barStart, barOf, barLen, meterAtBar, useMeter, is44, METER, groupSplit, beatStarts, groupStarts, baseGenre, baseMood } from './core.js?v=59';
 
 // ── 박자 도우미 ── 4/4는 예전 무늬 그대로, 다른 박자(홑·겹·혼합)는 박·묶음에 맞춰 만든다
 const H2 = c => is44() ? (c.d >= 16 ? [[0, 8], [8, 8]] : [[0, c.d]]) : (c.d >= BAR ? groupSplit(c.d) : [[0, c.d]]); // 반 마디씩 → 묶음씩
@@ -187,7 +187,8 @@ function drumPart(hits, a, b) {
 
 // ── 화음 쌓기 ──
 // 7화음은 셋이 맡으면 5음을 빼고(뿌리·3음·7음), 넷이면 모두 — 증6은 증6 음정(♭6·♯4)을 꼭 남긴다
-const vset = (pcs, n) => (pcs.length > 3 && n < 4 ? [pcs[0], pcs[1], pcs[3]] : pcs);
+// 9·13화음(v59): 뿌리는 베이스가 맡고 위 성부는 3·7·9음(·13음) — 재즈 피아노의 뿌리 뺀 보이싱
+const vset = (pcs, n) => (pcs.length >= 5 ? (n < 4 ? [pcs[1], pcs[3], pcs[4]] : pcs.length >= 6 ? [pcs[1], pcs[3], pcs[4], pcs[5]] : [pcs[1], pcs[2], pcs[3], pcs[4]]) : pcs.length > 3 && n < 4 ? [pcs[0], pcs[1], pcs[3]] : pcs);
 // 성부 진행 비용: 가까운 음으로(공통음은 그대로) · 병행 5도·8도는 피한다
 //  ctx(3판부터): {pb, b} 앞·지금 베이스 — 맨 윗성부(와 맨 아랫성부)가 베이스와 병행 8도·5도로 움직이지 않게(이끎음을 베이스와 겹쳐 함께 해결하는 것도 여기서 걸린다)
 function vlCost(prev, v, ctx) {

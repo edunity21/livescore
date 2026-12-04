@@ -631,6 +631,20 @@ export const QUAL = {
   it6: { iv: [0, 4, 10], ls: [0, 2, 5], sym: '7(omit5)', xml: 'italian' },
   fr6: { iv: [0, 4, 6, 10], ls: [0, 2, 3, 5], sym: '7♭5', xml: 'french' },
   ger6: { iv: [0, 4, 7, 10], ls: [0, 2, 4, 5], sym: '7', xml: 'german' },
+  // 실용음악 코드(v59): sus · 6 · add9 · 9 · 13 · ♭9 · m(maj7) — 텐션은 뿌리·3·5·7음 뒤에(t[0]~t[3] 자리는 그대로)
+  sus4: { iv: [0, 5, 7], ls: [0, 3, 4], sym: 'sus4', xml: 'suspended-fourth' },
+  sus2: { iv: [0, 2, 7], ls: [0, 1, 4], sym: 'sus2', xml: 'suspended-second' },
+  '7sus4': { iv: [0, 5, 7, 10], ls: [0, 3, 4, 6], sym: '7sus4', xml: 'suspended-fourth' },
+  6: { iv: [0, 4, 7, 9], ls: [0, 2, 4, 5], sym: '6', xml: 'major-sixth' },
+  m6: { iv: [0, 3, 7, 9], ls: [0, 2, 4, 5], sym: 'm6', xml: 'minor-sixth' },
+  69: { iv: [0, 4, 7, 9, 14], ls: [0, 2, 4, 5, 1], sym: '6/9', xml: 'major-sixth' },
+  add9: { iv: [0, 4, 7, 14], ls: [0, 2, 4, 1], sym: 'add9', xml: 'major' },
+  9: { iv: [0, 4, 7, 10, 14], ls: [0, 2, 4, 6, 1], sym: '9', xml: 'dominant-ninth' },
+  maj9: { iv: [0, 4, 7, 11, 14], ls: [0, 2, 4, 6, 1], sym: 'maj9', xml: 'major-ninth' },
+  m9: { iv: [0, 3, 7, 10, 14], ls: [0, 2, 4, 6, 1], sym: 'm9', xml: 'minor-ninth' },
+  13: { iv: [0, 4, 7, 10, 14, 21], ls: [0, 2, 4, 6, 1, 5], sym: '13', xml: 'dominant-13th' },
+  '7b9': { iv: [0, 4, 7, 10, 13], ls: [0, 2, 4, 6, 1], sym: '7(♭9)', xml: 'dominant' },
+  mMaj7: { iv: [0, 3, 7, 11], ls: [0, 2, 4, 6], sym: 'm(maj7)', xml: 'major-minor' },
 };
 // g 0 = 이 조의 기본 화음(3·7화음) · 1 = 1차 관계조·부속화음(부속 딸림·부속 이끎) · 2 = 2차 관계조·같은으뜸음조에서 빌려온 화음 · 3 = 변성화음
 // fn: T(으뜸) · S(버금딸림) · D(딸림) · A(부속 — to: 해결할 뿌리) · st: 음 이름 자리(으뜸음 글자에서) · b: 기본 자리바꿈(베이스)
@@ -654,6 +668,40 @@ const DEG = [
   // 변성화음
   P('N6', 1, '', 1, 3, 'S', { b: 5, n6: 1, label: '나폴리 6화음' }), P('It+6', 8, 'it6', 5, 3, 'S', { a6: 1, label: '이탈리아 증6' }), P('Fr+6', 8, 'fr6', 5, 3, 'S', { a6: 1, label: '프랑스 증6' }), P('Ger+6', 8, 'ger6', 5, 3, 'S', { a6: 1, label: '독일 증6' }),
   P('V+', 7, 'aug', 4, 3, 'D', { label: '증3화음(딸림)' }), P('I+', 0, 'aug', 0, 3, 'A', { to: 5, label: '증3화음(으뜸 → IV)' }),
+  // 실용음악 화음(v59) — px: 이 화음을 쓰는 실용음악 코드 범위 · ton: 으뜸 자리(곡 끝·종지에 써도 된다)
+  P('Iadd9', 0, 'add9', 0, 0, 'T', { c7: 1, ton: 1, px: ['pop', 'royal', 'ballad', 'modal', 'neo', 'kpop'], label: '애드 나인스' }),
+  P('Isus2', 0, 'sus2', 0, 0, 'T', { ton: 1, px: ['modal', 'pop', 'ballad'], label: '서스 투' }),
+  P('Iadd6', 0, '6', 0, 0, 'T', { c7: 1, ton: 1, px: ['jazz', 'bossa', 'cliche', 'city', 'gospel'], label: '식스' }),
+  P('I69', 0, '69', 0, 0, 'T', { c7: 1, ton: 1, px: ['bossa', 'jazz', 'neo'], label: '식스 나인' }),
+  P('Imaj9', 0, 'maj9', 0, 0, 'T', { c7: 1, ton: 1, px: ['neo', 'city', 'jazz', 'bossa'], label: '메이저 나인' }),
+  P('I7', 0, '7', 0, 0, 'T', { c7: 1, ton: 1, px: ['blues', 'gospel', 'cliche'], label: '블루스 으뜸7' }),
+  P('Iaug', 0, 'aug', 0, 0, 'T', { px: ['cliche', 'gospel'], label: '라인 클리셰(증5)' }),
+  P('I/3', 0, '', 0, 0, 'T', { b: 4, px: ['canon', 'ballad', 'gospel', 'pop', 'kpop'], label: '분수코드 · 3음 베이스' }),
+  P('I/5', 0, '', 0, 0, 'T', { b: 7, px: ['canon', 'ballad', 'gospel'], label: '분수코드 · 5음 베이스' }),
+  P('ii9', 2, 'm9', 1, 0, 'S', { c7: 1, px: ['neo', 'jazz', 'city', 'bossa', 'gospel'], label: '마이너 나인' }),
+  P('iii/5', 4, 'm', 2, 0, 'T', { b: 11, px: ['canon', 'ballad'], label: '분수코드(캐논)' }),
+  P('IVadd9', 5, 'add9', 3, 0, 'S', { c7: 1, px: ['pop', 'royal', 'ballad', 'modal', 'kpop'], label: '애드 나인스' }),
+  P('IVmaj9', 5, 'maj9', 3, 0, 'S', { c7: 1, px: ['neo', 'city', 'jazz', 'kpop'], label: '메이저 나인' }),
+  P('IVadd6', 5, '6', 3, 0, 'S', { c7: 1, px: ['gospel', 'bossa', 'jazz'], label: '식스' }),
+  P('IV7', 5, '7', 3, 0, 'S', { c7: 1, px: ['blues', 'gospel', 'modal'], label: '블루스 버금딸림7' }),
+  P('ivm6', 5, 'm6', 3, 1, 'S', { c7: 1, px: ['gospel', 'ballad', 'cliche', 'city', 'jazz'], label: '마이너 식스(빌려온 iv)' }),
+  P('V/7', 7, '', 4, 0, 'D', { b: 11, px: ['canon', 'ballad', 'pop', 'kpop'], label: '분수코드 · 내려가는 베이스' }),
+  P('Vsus4', 7, 'sus4', 4, 0, 'D', { px: ['pop', 'ballad', 'royal', 'modal', 'kpop'], label: '서스 포' }),
+  P('V7sus4', 7, '7sus4', 4, 0, 'D', { c7: 1, px: ['pop', 'ballad', 'gospel', 'royal', 'neo', 'city', 'kpop'], label: '세븐 서스 포' }),
+  P('V9', 7, '9', 4, 0, 'D', { c7: 1, px: ['neo', 'jazz', 'gospel', 'bossa'], label: '도미넌트 나인' }),
+  P('V13', 7, '13', 4, 0, 'D', { c7: 1, px: ['jazz', 'neo', 'gospel', 'bossa'], label: '도미넌트 서틴' }),
+  P('V7♭9', 7, '7b9', 4, 1, 'D', { c7: 1, px: ['jazz', 'bossa'], label: '얼터드(♭9)' }),
+  P('IV/V', 5, '', 3, 0, 'D', { b: 7, px: ['gospel', 'pop', 'ballad', 'neo', 'city', 'kpop'], label: '분수코드 IV/V(딸림 11)' }),
+  P('vi/5', 9, 'm', 5, 0, 'T', { b: 4, px: ['canon', 'ballad'], label: '분수코드 · 내려가는 베이스' }),
+  P('vi9', 9, 'm9', 5, 0, 'T', { c7: 1, px: ['neo', 'city'], label: '마이너 나인' }),
+  P('v7', 7, 'm7', 4, 1, 'A', { to: 0, c7: 1, px: ['city', 'jazz', 'neo', 'modal'], label: 'IV의 ii7(→ I7)' }),
+  P('II', 2, '', 1, 1, 'S', { px: ['modal'], label: '리디안 II' }),
+  P('♭II7', 1, '7', 1, 1, 'A', { to: 0, c7: 1, px: ['jazz', 'bossa', 'neo'], label: '트라이톤 대리(SubV7 → I)' }),
+  P('♭VI7', 8, '7', 5, 1, 'A', { to: 7, c7: 1, px: ['jazz', 'bossa', 'gospel'], label: '트라이톤 대리(SubV7/V)' }),
+  P('♭III7', 3, '7', 2, 1, 'A', { to: 2, c7: 1, px: ['jazz', 'bossa'], label: '트라이톤 대리(SubV7/ii)' }),
+  P('♯II°7', 3, 'dim7', 1, 1, 'A', { to: 4, c7: 1, px: ['gospel', 'jazz', 'ballad'], label: '패싱 디미니시(→ iii)' }),
+  P('V7♭9/ii', 9, '7b9', 5, 1, 'A', { to: 2, c7: 1, px: ['jazz', 'bossa', 'city'], label: '부속 딸림 ♭9(→ ii)' }),
+  P('V7♭9/vi', 4, '7b9', 2, 1, 'A', { to: 9, c7: 1, px: ['jazz', 'bossa', 'city', 'neo'], label: '부속 딸림 ♭9(→ vi)' }),
 ];
 // 단조(v23): 뿌리 r은 단조 으뜸음에서 · 자연단음계 + 화성단음계(V·vii°7) — 가단조: i Am · ii° B° · III C · iv Dm · V E · VI F · VII G · vii°7 G♯°7
 const M = (name, r, q, st, g, fn, x = {}) => ({ name, r, q, st, g, fn, mi: 1, ...x });
@@ -671,10 +719,62 @@ const DEG_MIN = [
   // 변성화음
   M('N6', 1, '', 1, 3, 'S', { b: 5, n6: 1, label: '나폴리 6화음' }), M('It+6', 8, 'it6', 5, 3, 'S', { a6: 1, label: '이탈리아 증6' }), M('Fr+6', 8, 'fr6', 5, 3, 'S', { a6: 1, label: '프랑스 증6' }), M('Ger+6', 8, 'ger6', 5, 3, 'S', { a6: 1, label: '독일 증6' }),
   M('III+', 3, 'aug', 2, 3, 'D', { label: '증3화음(화성단음계)' }),
+  // 실용음악 화음(v59)
+  M('im9', 0, 'm9', 0, 0, 'T', { c7: 1, ton: 1, px: ['neo', 'city', 'jazz', 'bossa'], label: '마이너 나인' }),
+  M('im6', 0, 'm6', 0, 0, 'T', { c7: 1, ton: 1, px: ['bossa', 'cliche', 'jazz', 'gospel'], label: '마이너 식스' }),
+  M('imMaj7', 0, 'mMaj7', 0, 0, 'T', { c7: 1, px: ['cliche', 'jazz'], label: '라인 클리셰' }),
+  M('iv9', 5, 'm9', 3, 0, 'S', { c7: 1, px: ['neo', 'city', 'jazz'], label: '마이너 나인' }),
+  M('V7sus4', 7, '7sus4', 4, 0, 'D', { c7: 1, px: ['pop', 'ballad', 'royal', 'kpop', 'gospel'], label: '세븐 서스 포' }),
+  M('V7♭9', 7, '7b9', 4, 0, 'D', { c7: 1, px: ['jazz', 'bossa', 'city', 'neo'], label: '얼터드(♭9)' }),
+  M('♭II7', 1, '7', 1, 1, 'A', { to: 0, c7: 1, px: ['jazz', 'bossa'], label: '트라이톤 대리(SubV7 → i)' }),
+  M('VIIadd9', 10, 'add9', 6, 0, 'A', { to: 3, c7: 1, px: ['modal', 'pop', 'kpop', 'ballad'], label: '애드 나인스' }),
+  M('VImaj9', 8, 'maj9', 5, 0, 'S', { c7: 1, px: ['neo', 'city', 'kpop'], label: '메이저 나인' }),
 ];
 export const CHORD_POOL_MIN = DEG_MIN;
-export const CHORD_GROUPS = ['기본 화음(3·7화음)', '1차 관계조 · 부속화음', '2차 관계조 · 빌려온 화음', '변성화음(나폴리·증6·증3)'];
-export const CHORD_RANGE = { basic: '기본 화음', near: '1차 관계조·부속화음까지', far: '2차 관계조·빌려온 화음까지', all: '변성화음까지(반음계 화성 모두)' };
+export const CHORD_GROUPS = ['기본 화음(3·7화음)', '1차 관계조 · 부속화음', '2차 관계조 · 빌려온 화음', '변성화음(나폴리·증6·증3)', '실용음악 코드(텐션·sus·분수코드·대리코드)'];
+export const groupOf = d => (d.px ? 4 : d.g); // 코드 고르기 목록의 무리
+export const CHORD_RANGE_CLASSIC = { basic: '기본 화음', near: '1차 관계조·부속화음까지', far: '2차 관계조·빌려온 화음까지', all: '변성화음까지(반음계 화성 모두)' };
+// 실용음악 화성 진행(v59): g = 함께 쓰는 고전 화성 범위(0 기본 · 1 부속 · 2 빌려온) · sev 7화음을 기본으로 · prog 진행 덤(이름 또는 도수 무리 'A>B') · bias 즐겨 쓰는 화음 · tpl 마디 틀(되풀이) · not 빼는 화음
+//  진행 덤은 노래 음이 허락할 때만 기울어진다(비터비) — 선율에 안 맞는 진행을 억지로 씌우지 않는다
+export const PRAC_RANGE = {
+  pop: { name: '팝 4코드', desc: 'I–V–vi–IV · vi–IV–I–V · I–vi–IV–V(50년대) — add9·sus4로 색칠', g: 1,
+    prog: { 'i>VI': 1, 'VI>III': 1, 'III>VII': 1, 'VII>i': .9, 'VI>VII': 1.2, 'i>VII': .7, 'VII>VI': .8, 'VI>V': .8, 'iv>V': .6, 'I>V': .9, 'V>vi': 1.1, 'vi>IV': 1.2, 'IV>I': .7, 'IV>V': .6, 'I>vi': .8, 'vi>V': .4, 'I>IV': .5, 'ii>V': .4, 'V>I': .3, 'Vsus4>V': 1, 'V7sus4>V7': 1 }, bias: { Iadd9: .15, IVadd9: .2, Vsus4: .15, vi: .2, VI: .2, VII: .2, VIIadd9: .1 } },
+  kpop: { name: 'K-팝', desc: 'vi–IV–I–V · IV–V–iii–vi · 메이저7·add9·IV/V 분수코드', g: 1, sev: 1,
+    prog: { 'i>VI': 1, 'VI>VII': 1.3, 'VII>i': 1, 'VI>III': .9, 'III>VII': .9, 'iv>V': .7, 'i>iv': .6, 'VII>III': .8, 'vi>IV': 1.2, 'IV>I': .7, 'I>V': .8, 'V>vi': .9, 'IV>V': 1.1, 'V>iii': .9, 'iii>vi': 1.1, 'IV/V>I': 1.1, 'IV/V>vi': .7, 'ii>V': .6, 'V7sus4>V7': .9 }, bias: { IVmaj7: .3, vi7: .3, 'IV/V': .25, IVmaj9: .2, VImaj7: .3, VII: .2, i7: .2 } },
+  royal: { name: '왕도 진행(J-팝)', desc: 'IVmaj7–V7–iii7–vi · IV–V–III7–vi · 4536', g: 1, sev: 1,
+    prog: { 'VI>VII': 1.4, 'VII>v': .9, 'VII>i': 1.1, 'v>i': .8, 'iv>V': .9, 'VI>V': .8, 'IV>V': 1.4, 'V>iii': 1.3, 'iii>vi': 1.4, 'V>V/vi': 1, 'V/vi>vi': 1.2, 'vi>IV': .6, 'IV>iii': .8, 'vi>ii': .5, 'ii>V': .6, 'V>vi': .5, 'I>IV': .4 }, bias: { IVmaj7: .35, iii7: .3, vi7: .2 } },
+  canon: { name: '캐논 진행', desc: 'I–V–vi–iii–IV–I–IV–V · 내려가는 베이스(I–V/7–vi–iii/5)', g: 0,
+    prog: { 'i>v': 1.1, 'v>VI': 1.1, 'VI>III': 1.2, 'III>iv': 1.2, 'iv>i': .9, 'iv>V': .9, 'I>V': 1.1, 'V>vi': 1.1, 'vi>iii': 1.3, 'iii>IV': 1.3, 'IV>I': 1, 'I>IV': .7, 'IV>V': .9, 'V>I': .5, 'V/7>vi': .6, 'iii/5>IV': .6 }, bias: { 'V/7': .3, 'iii/5': .2, 'I/3': .15 } },
+  ballad: { name: '발라드', desc: '분수코드 내려가는 베이스 · sus4 해결 · IV–iii–vi–ii–V', g: 1, sev: 1,
+    prog: { 'i>v': .8, 'v>VI': .9, 'VI>III': .9, 'III>iv': .8, 'iv>V': 1, 'VI>VII': 1, 'VII>i': .9, 'iiø>V': .8, 'I>V': .8, 'V>vi': .9, 'vi>I': .5, 'I>IV': .6, 'IV>iii': .9, 'iii>vi': .8, 'vi>ii': .8, 'ii>V': 1, 'IV>V': .7, 'V>I': .6, 'V7sus4>V7': 1.1, 'Vsus4>V': 1, 'IV/V>I': .8 }, bias: { 'V/7': .3, 'I/3': .2, 'vi/5': .15, V7sus4: .3, Iadd9: .2, IVadd9: .2, 'IV/V': .2 } },
+  city: { name: '시티팝', desc: 'IVmaj7–III7–vi7–v7–I7 (Just the Two of Us) · IVmaj7–V7–iii7–vi7', g: 1, sev: 1,
+    prog: { 'i>iv': .9, 'iv>VII': 1.1, 'VII>III': 1.1, 'III>VI': 1, 'VI>iiø': .8, 'iiø>V': 1.1, 'V>i': 1, 'IV>V/vi': 1.5, 'V/vi>vi': 1.4, 'vi>v': 1.3, 'v>V/IV': 1.1, 'v>I': 1, 'V/IV>IV': 1.2, 'I>IV': .6, 'IV>V': .9, 'V>iii': .9, 'iii>vi': 1, 'vi>ii': .6, 'ii>V': .8 }, bias: { IVmaj7: .45, IVmaj9: .3, vi7: .3, v7: .3, 'V7/vi': .3, iii7: .2 } },
+  jazz: { name: '재즈 ii–V–I', desc: 'ii7–V7–Imaj7 · 부속 딸림 · 트라이톤 대리(♭II7) · 텐션(9·13·♭9)', g: 1, sev: 1,
+    prog: { 'iiø>V': 1.7, 'V>i': 1.4, 'VI>iiø': .8, 'iv>VII': .9, 'VII>III': 1.1, 'III>VI': .9, 'i>iv': .6, '♭II>i': 1.2, 'ii>V': 1.7, 'V>I': 1.4, 'vi>ii': 1, 'iii>vi': .9, 'I>vi': .7, 'iii>V/ii': .6, 'viiø>V/vi': 1.2, 'iv>♭VII': .7, '♭II>I': 1.2, 'ii>♭II': 1.2, 'I>V/ii': .6, 'IV>iv': .6 }, bias: { ii7: .5, V7: .3, V13: .3, Imaj7: .4, vi7: .3, ii9: .2, 'Iadd6': .1, iiø7: .5, 'V7♭9': .3, i7: .2, iv7: .2 }, not: ['Iadd9', 'IVadd9', 'Vsus4', 'Isus2'] },
+  neo: { name: '네오소울·R&B', desc: 'IVmaj9–iii7–vi9 · ii9–V13 · 메이저9·마이너9 텐션', g: 1, sev: 1,
+    prog: { 'i>iv': .9, 'iv>VII': 1, 'VII>III': 1, 'III>VI': 1, 'VI>iiø': .7, 'iiø>V': 1, 'iv>v': .6, 'IV>iii': 1.2, 'iii>vi': 1.1, 'vi>ii': 1, 'ii>V': 1.1, 'V>I': .6, 'I>IV': .7, 'IV>iv': .7, 'IV>V/vi': .8, 'V/vi>vi': .9, '♭II>I': .6, 'ii>♭II': .6, 'v>V/IV': .6 }, bias: { IVmaj9: .4, ii9: .35, vi9: .3, Imaj9: .3, V13: .2, V9: .2, im9: .35, iv9: .3, VImaj9: .2 } },
+  blues: { name: '블루스', desc: '12마디 블루스 I7–IV7–I7–V7–IV7–I7 · 모든 화음을 딸림7로', g: 1, sev: 1,
+    prog: { 'i>iv': 1.1, 'iv>i': 1.2, 'VI>V': 1, 'V>i': 1, 'I>IV': 1.1, 'IV>I': 1.2, 'I>V': .5, 'V>IV': 1.1, 'IV>V': .4, 'V>I': 1, 'I>V/V': .4, 'V/V>V': .6 }, bias: { I7: .7, IV7: .7, V7: .5 },
+    tpl: ['I', 'IV', 'I', 'I', 'IV', 'IV', 'I', 'I', 'V', 'IV', 'I', 'V'], tplMin: ['i', 'iv', 'i', 'i', 'iv', 'iv', 'i', 'i', 'VI', 'V', 'i', 'V'], tplw: .9, not: ['Imaj7', 'IVmaj7', 'Iadd9', 'IVadd9', 'Imaj9', 'IVmaj9', 'iii', 'iii7', 'vii°', 'viiø7'] },
+  modal: { name: '모달·록', desc: 'I–♭VII–IV · ♭VI–♭VII–I · iv–I · 리디안 II · sus2', g: 2,
+    prog: { 'i>VII': 1.2, 'VII>VI': 1, 'VI>VII': 1.3, 'VII>i': 1.2, 'i>IV': 1, 'IV>i': .8, 'i>v': .8, 'v>VI': .7, 'iv>VII': .8, 'V>i': -.2, 'I>♭VII': 1.2, '♭VII>IV': 1.1, '♭VII>I': 1.3, '♭VI>♭VII': 1.4, 'I>♭VI': .7, 'iv>I': 1.1, 'IV>iv': .8, 'I>II': .9, 'II>I': .6, 'II>IV': .5, 'I>v': .6, 'v>IV': .9, '♭III>♭VII': .8, 'IV>I': .7, 'V>I': -.3 }, bias: { '♭VII': .5, '♭VI': .3, iv: .3, Isus2: .2, Vsus4: .15, v: .2, II: .1 } },
+  gospel: { name: '가스펠', desc: 'IV–♯iv°7–I/5 · IV–iv–I · IV/V–I · iii7–VI7–ii7–V7', g: 1, sev: 1,
+    prog: { 'iv>i': 1.1, 'VI>V': .9, 'iiø>V': 1.1, 'V>i': 1, 'i>iv': .8, 'IV>vii°/V': 1.4, 'vii°/V>I': 1.3, 'I>IV': .8, 'IV>iv': 1.3, 'iv>I': 1.3, 'IV/V>I': 1.5, 'iii>V/ii': 1, 'V/ii>ii': 1.1, 'ii>V': 1, 'I>V/IV': .8, 'V/IV>IV': 1.1, '♯II°>iii': 1.2, 'ii>♯II°': .8, 'I>vii°/ii': .7, 'vii°/ii>ii': 1.2 }, bias: { 'IV/V': .4, 'I/5': .2, 'vii°7/V': .3, ivm6: .25, V7sus4: .2, I7: .15 } },
+  bossa: { name: '보사노바', desc: 'Imaj7–II7–ii7–V7 · 6/9 · 마이너 ii–V(m7♭5–7♭9)', g: 1, sev: 1,
+    prog: { 'iiø>V': 1.6, 'V>i': 1.4, 'i>iv': .8, 'iv>VII': .9, 'VII>III': 1, '♭II>i': 1.1, 'I>V/V': 1.2, 'V/V>ii': 1.1, 'ii>V': 1.5, 'V>I': 1.3, '♭II>I': 1.1, 'viiø>V/vi': 1.2, 'V/vi>vi': 1.2, 'vi>ii': .8, 'iv>♭VII': .6 }, bias: { I69: .35, Imaj7: .3, 'V7/V': .35, ii7: .4, ii9: .2, V13: .2, im6: .3, iiø7: .4, 'V7♭9': .3 }, not: ['Iadd9', 'IVadd9', 'Vsus4', 'Isus2'] },
+  cliche: { name: '라인 클리셰', desc: 'I–I+–I6–I7 · i–i(maj7)–i7–i6 — 한 음씩 반음 움직이는 안 성부(마디마다 코드 2개로)', g: 1, minPer: 2,
+    prog: { 'I>Iaug': 1.4, 'Iaug>Iadd6': 1.4, 'Iadd6>I7': 1.4, 'I7>IV': 1.2, 'Iaug>IV': .8, 'i>imMaj7': 1.4, 'imMaj7>i7': 1.4, 'i7>im6': 1.4, 'im6>iv': .8, 'IV>ivm6': .8, 'ivm6>I': 1 }, bias: { Iaug: .2, Iadd6: .2, imMaj7: .2 } },
+};
+for (const [k, v] of Object.entries(PRAC_RANGE)) v.key = k;
+export const CHORD_RANGE = { ...CHORD_RANGE_CLASSIC, ...Object.fromEntries(Object.entries(PRAC_RANGE).map(([k, v]) => [k, '실용음악 · ' + v.name])) };
+// 화음 이름 → 도수 무리(진행 덤을 7화음·텐션과 상관없이 맞추려고): Imaj7·Iadd9 → I · V7/vi·V7♭9/vi → V/vi · V/7(분수코드) → V · IV/V는 그대로
+export function famOf(n) {
+  if (!n) return '';
+  if (n === 'IV/V') return n;
+  const head = x => { const m = String(x).match(/^([♭♯]?)(VII|VI|V|IV|III|II|I|vii|vi|v|iv|iii|ii|i)(°|ø)?/); return m ? m[1] + m[2] + (m[3] || '') : x; };
+  const [a, b] = n.split('/');
+  return b && !/^\d/.test(b) ? head(a) + '/' + b : head(a);
+}
 export const CHORD_PER = { 1: '마디마다 1개', 2: '마디마다 2개', 4: '박마다(최대 4개)' };
 const GPEN = [0, .75, 1.15, 1.9]; // 넓은 범위의 화음은 노래 음이 분명히 바랄 때만
 export function chordTones(ch, tonic) { // 피치클래스: 뿌리 · 3음 · 5음 (· 7음) — 증6은 뿌리(♭6) · 3음 · (5·증4) · 증6
@@ -705,7 +805,7 @@ export function chordName(ch, key) {
 // 화성 분석(로마 숫자): 도수 + 자리바꿈 숫자(6 · 6/4 · 6/5 · 4/3 · 4/2) — 부속화음은 V6/5/V처럼
 export function romanOf(c) {
   const d = c.deg || (chordDeg(c) || {}).name || '';
-  if (!d || /^(N6|It\+6|Fr\+6|Ger\+6)$/.test(d) || c.b == null || pc(c.b) === pc(c.r)) return d;
+  if (!d || /^(N6|It\+6|Fr\+6|Ger\+6|IV\/V)$/.test(d) || /\/\d$/.test(d) || c.b == null || pc(c.b) === pc(c.r)) return d;
   const Q = QUAL[c.q] || QUAL[''], at = Q.iv.findIndex(i => pc(c.r + i) === pc(c.b)), sev = Q.iv.length > 3;
   const fig = at === 1 ? (sev ? '6/5' : '6') : at === 2 ? (sev ? '4/3' : '6/4') : at === 3 ? '4/2' : '';
   if (!fig) return d;
@@ -777,13 +877,19 @@ function progScore(a, b) {
 // opts: { pool, range: basic|near|far|all, perBar: 1|2|4, seed, flow, bias, lines: 가사 줄([{text, chorus}]), keys: [{bar, key}] 조 지도, genre }
 export function harmonize(melody, bars, key, opts = {}) {
   const k0 = KEYS[key] || KEYS.C;
-  const range = opts.range || 'all', base = opts.pool || null;
-  const maxG = { basic: 0, near: 1, far: 2, all: 3 }[range] ?? 3;
-  const jazz = ['ballad', 'jazz'].includes(opts.genre);
-  const pool0 = DEG.filter(d => d.g <= maxG && (d.g > 0 || !base || base.includes(d.name) || d.c7 || d.name === 'vii°') && (maxG > 0 || !d.c7 || d.name === 'V7'));
-  const poolM = DEG_MIN.filter(d => d.g <= maxG && (maxG > 0 || !d.c7 || d.name === 'V7'));
+  const range = opts.range || 'all', base = opts.pool || null, PR = PRAC_RANGE[range] || null; // PR: 실용음악 화성 진행(v59)
+  const maxG = PR ? PR.g : { basic: 0, near: 1, far: 2, all: 3 }[range] ?? 3;
+  const jazz = ['ballad', 'jazz'].includes(opts.genre) || !!(PR && PR.sev);
+  const NOT = new Set(PR && PR.not || []), inPR = d => !d.px || (PR && d.px.includes(range));
+  const pool0 = DEG.filter(d => !NOT.has(d.name) && inPR(d) && (d.px ? true : d.g <= maxG && (d.g > 0 || !base || base.includes(d.name) || d.c7 || d.name === 'vii°') && (maxG > 0 || !d.c7 || d.name === 'V7' || (PR && PR.sev))));
+  const poolM = DEG_MIN.filter(d => !NOT.has(d.name) && inPR(d) && (d.px ? true : d.g <= maxG && (maxG > 0 || !d.c7 || d.name === 'V7' || (PR && PR.sev))));
+  const BIAS = { ...(opts.bias || {}) }; if (PR && PR.bias) for (const [k, v] of Object.entries(PR.bias)) BIAS[k] = (BIAS[k] || 0) + v;
+  const prTr = (a, b) => { if (!PR || !PR.prog || a.name === b.name) return 0; const P = PR.prog; return (P[a.name + '>' + b.name] ?? P[famOf(a.name) + '>' + famOf(b.name)] ?? 0) * (PR.w || 1.4); };
+  const prTpl = (ch, i) => { if (!PR || !PR.tpl) return 0; const T = ch.mi && PR.tplMin ? PR.tplMin : PR.tpl, L = T.length, b = ((barOf(SEG[i][0]) % L) + L) % L; return T[b] === famOf(ch.name) ? PR.tplw || .6 : 0; };
+  const isTon = ch => ch.name === (ch.mi ? 'i' : 'I') || !!ch.ton;
   const minor0 = opts.minor ?? KEYMAP.minor; // 곡 처음이 나란한 단조인지
   const HP = ENG[opts.eng >= 7 ? 7 : opts.eng >= 6 ? 6 : opts.eng >= 2 ? 2 : 1], E6 = opts.eng >= 6;
+  if (PR && PR.minPer && !(+opts.perBar >= PR.minPer)) opts = { ...opts, perBar: PR.minPer }; // 라인 클리셰는 마디마다 2개 이상
   const flex = opts.perBar === 'flex' && HP.flex > 0; // 마디마다 1개를 바탕으로, 한 화음으로 노래 음을 다 받지 못하는 마디(특히 종지)만 반 마디씩 나눈다
   const per = flex ? 2 : [1, 2, 4].includes(+opts.perBar) ? +opts.perBar : 1;
   const cut = per === 1 ? [0] : per === 2 ? (is44() ? [0, 8] : METER.groups.length > 1 ? groupStarts() : beatStarts().filter((_, i, a) => i === 0 || i === a.length - 1)) : beatStarts();
@@ -822,8 +928,8 @@ export function harmonize(melody, bars, key, opts = {}) {
       // 6판: 16분음표처럼 짧은 음은 덜, 앞뒤가 조 안의 음인 짧은 반음계 음(손이 미끄러진 음일 수 있다)은 반음계 화음을 끌지 않게
       const lone = E6 && chrom && n.d <= 3 && !(pv && !scale.includes(pc(pv.p))) && !(nx && !scale.includes(pc(nx.p)));
       const w = ov * strong * (E6 && n.d <= 2 ? HP.short : 1), structural = !E6 || n.d >= 4 || (head && n.s === a);
-      const ti = tones.indexOf(x);
-      if (ti === 0) sc += 1.25 * w * (lone ? .5 : 1); else if (ti > 0) sc += (ti === 3 ? .85 : 1) * w * (chrom && structural && !lone ? 1.5 : lone ? .5 : 1);
+      const ti = tones.indexOf(x), Qi = (QUAL[ch.q] || QUAL['']).iv[ti], tens = ti > 0 && (Qi >= 12 || (Qi === 9 && ch.q !== 'dim7') || (Qi === 5 && /sus/.test(ch.q)) || (Qi === 2 && ch.q === 'sus2'));
+      if (ti === 0) sc += 1.25 * w * (lone ? .5 : 1); else if (ti > 0) sc += (tens ? .6 : ti === 3 ? .85 : 1) * w * (chrom && structural && !lone ? 1.5 : lone ? .5 : 1);
       else {
         const step = q => q && Math.abs(q.p - n.p) <= 2 && Math.abs(q.p - n.p) > 0;
         const passing = step(pv) && step(nx), neigh = step(nx) || step(pv);
@@ -839,17 +945,17 @@ export function harmonize(melody, bars, key, opts = {}) {
     }
     return sc / (BAR / 4) * HP.fit * (per === 4 ? 1.5 : 1);
   };
-  const prior = ch => (HP.gpen || GPEN)[ch.g] * (per === 4 ? .6 : 1) * (opts.simple ? 1.6 : 1) + (opts.simple && ch.c7 && ch.name !== 'V7' ? .3 : 0) + (ch.c7 ? (ch.name === 'V7' ? .05 : jazz ? .12 : ch.g ? .15 : .35) : 0) + (ch.q === 'aug' ? .4 : 0);
+  const prior = ch => (ch.px ? .3 : 0) + (HP.gpen || GPEN)[ch.g] * (per === 4 ? .6 : 1) * (opts.simple ? 1.6 : 1) + (opts.simple && ch.c7 && ch.name !== 'V7' ? .3 : 0) + (ch.c7 ? (ch.name === 'V7' ? .05 : jazz ? .12 : ch.g ? .15 : .35) : 0) + (ch.q === 'aug' ? .4 : 0);
   // 가설(조마다 화음 묶음) — 뿌리는 원래 조 기준 r로 바꿔 둔다
   const cand = segKey.map(kk => { const t = tonicOf(kk); return (isMi(kk) ? poolM : pool0).map(d => ({ ...d, kk, R: pc(t + d.r - k0.tonic) })); });
   const sd = (ch, i) => opts.seed ? (((ch.r * 7 + ch.st * 3 + i * 13 + opts.seed * 5) % 9) * .04) : 0;
   const cad = (ch, i) => { // 종지 · 프레이즈 (단조는 i로 마치고, 같은으뜸음 장조 I(피카르디 3도)도 된다)
     let s = 0; const l = lineOfSeg(i), T0 = ch.mi ? 'i' : 'I';
-    if (i === segs - 1) return ch.name === T0 ? 5 : ch.mi && ch.name === 'I' ? 3.6 : ch.name === 'Imaj7' ? (jazz ? 5 : 3.8) : ch.fn === 'T' ? -1.5 : -3;
+    if (i === segs - 1) return ch.name === T0 ? 5 : ch.mi && ch.name === 'I' ? 3.6 : ch.name === 'Imaj7' || ch.ton ? (jazz || PR ? 5 : 3.8) : ch.fn === 'T' ? -1.5 : -3;
     if (i === segs - 2) s += ch.name === 'V7' ? 1.8 : ch.name === 'V' ? 1.4 : ch.fn === 'D' ? .6 : 0;
     if (i === segs - 3) s += ch.fn === 'S' ? .7 + (ch.g === 3 ? .35 : 0) : 0; // 마지막 종지 앞 버금딸림(나폴리·증6도 이 자리)
     if (lineEndSeg.has(i) && sung(l)) {
-      if (stanzaEnd(l)) s += ch.name === T0 || ch.name === 'Imaj7' ? 2.2 : ch.fn === 'T' ? .4 : ch.fn === 'D' ? -.3 : -.8; // 정격 종지
+      if (stanzaEnd(l)) s += ch.name === T0 || ch.name === 'Imaj7' || ch.ton ? 2.2 : ch.fn === 'T' ? .4 : ch.fn === 'D' ? -.3 : -.8; // 정격 종지
       else if (posInStanza(l) % 2 === 0) s += ch.fn === 'D' && ch.r === 7 ? 1.3 : ch.name === T0 ? .5 : ch.fn === 'A' && ch.to === 7 ? .5 : 0; // 반종지(물음)
       else s += ch.name === T0 ? 1.3 : ch.name === (ch.mi ? 'VI' : 'vi') ? .4 : 0; // 답(정격·위종지)
     }
@@ -872,27 +978,27 @@ export function harmonize(melody, bars, key, opts = {}) {
   };
   const lastBar0 = SEG.findIndex(([s]) => barOf(s) === barOf(SEG[segs - 1][0])); // 마지막 마디 첫 칸
   // 비터비
-  let best = cand[0].map(ch => ({ s: fit(ch, 0, ch.kk) - prior(ch) + (ch.name === (ch.mi ? 'i' : 'I') ? 3 : ch.fn === 'T' ? .3 : -1.2) + sd(ch, 0), path: [ch] }));
+  let best = cand[0].map(ch => ({ s: fit(ch, 0, ch.kk) - prior(ch) + (isTon(ch) ? 3 - (ch.ton ? .3 : 0) : ch.fn === 'T' ? .3 : -1.2) + sd(ch, 0) + (PR ? (BIAS[ch.name] || 0) + prTpl(ch, 0) : 0), path: [ch] }));
   for (let i = 1; i < segs; i++) {
     best = cand[i].map(ch => {
-      let top = null; const inst = ((opts.bias || {})[ch.name] || 0) + sd(ch, i) - prior(ch);
+      let top = null; const inst = (BIAS[ch.name] || 0) + sd(ch, i) - prior(ch) + prTpl(ch, i);
       for (const b of best) {
         const prev = b.path[b.path.length - 1];
         let tr;
-        if (prev.kk === ch.kk) tr = progScore(prev, ch);
+        if (prev.kk === ch.kk) tr = progScore(prev, ch) + prTr(prev, ch);
         else { // 조가 바뀌는 자리: 앞 화음을 새 조로 읽어(피벗) 이어 본다
           const pr = pc(tonicOf(prev.kk) + prev.r - tonicOf(ch.kk)), piv = (isMi(ch.kk) ? DEG_MIN : DEG).find(d => d.r === pr && d.q === prev.q);
           tr = piv ? progScore(piv, ch) + (piv.g === 0 && prev.g === 0 ? .6 : 0) : .2;
         }
         const chg = prev.name !== ch.name || prev.kk !== ch.kk;
         let s = b.s + tr * (opts.flow || 1) / (per === 4 && i % perN ? 3 : 1) - (chg ? xrel(prev, ch) + par(prev, ch, i) : 0);
-        if (HP.fin && chg && i >= lastBar0 && ch.name === (ch.mi ? 'i' : 'I')) s += prev.fn === 'D' ? HP.fin : prev.fn === 'S' ? HP.fin * .3 : -HP.fin * .6; // 7판: 곡 끝 으뜸화음은 딸림에서
+        if (HP.fin && chg && i >= lastBar0 && isTon(ch)) s += prev.fn === 'D' ? HP.fin : prev.fn === 'S' ? HP.fin * .3 : -HP.fin * .6; // 7판: 곡 끝 으뜸화음은 딸림에서
         const stay = prev.name === ch.name && prev.kk === ch.kk && per > 1 && i % perN;
         if (stay) s += flex ? HP.flex : per === 4 ? 1.1 : .8; // 마디 안에서 바꿈은 아껴서
         if (flex && !stay) s += i % perN ? Math.min(0, inst) : inst; // 나눠 쓰는 마디: 화음마다 붙는 덤·벌점은 새 화음이 나올 때 한 번만(마디 가운데서 바꾸는 덤은 없다)
         if (!top || s > top.s) top = { s, path: b.path };
       }
-      const s = flex ? top.s + fit(ch, i, ch.kk) + cad(ch, i) : top.s + fit(ch, i, ch.kk) - prior(ch) + cad(ch, i) + ((opts.bias || {})[ch.name] || 0) + sd(ch, i);
+      const s = flex ? top.s + fit(ch, i, ch.kk) + cad(ch, i) : top.s + fit(ch, i, ch.kk) - prior(ch) + cad(ch, i) + (BIAS[ch.name] || 0) + sd(ch, i) + prTpl(ch, i);
       return { s, path: [...top.path, ch] };
     });
   }
@@ -906,17 +1012,21 @@ export function harmonize(melody, bars, key, opts = {}) {
     if (ch.b != null) c.b = pc(tonicOf(ch.kk) + ch.b - k0.tonic);
     out.push(c);
   });
-  bassLine(out, melody, k0, !!HP.par);
+  bassLine(out, melody, k0, !!HP.par, PR);
   out.forEach(c => { const kid = c.k0.replace(/m$/, ''); if (kid !== key) c.k = kid; delete c.k0; c.name = chordName(c, key); });
   return out;
 }
 // 베이스 진행 다듬기: 뿌리 베이스가 크게 뛰면 첫자리바꿈으로 2도 진행(I – V6 – vi …) · 끝·종지 화음은 기본 자리
-function bassLine(chs, melody, k0, e7 = false) {
+// 실용음악(v59): sus·add·6·9·13 같은 색채 화음은 자리바꿈하지 않는다(Gsus4/C 같은 엉뚱한 분수코드가 되지 않게) — 재즈·보사·네오소울·시티팝·블루스·가스펠은 뿌리 베이스, 나머지 실용음악 범위는 3화음만 자리바꿈
+const COLOR_Q = /sus|add|^6$|^69$|^9$|maj9|m9|13|7b9|mMaj7|m6/;
+const ROOT_BASS = new Set(['jazz', 'bossa', 'neo', 'city', 'blues', 'gospel']);
+function bassLine(chs, melody, k0, e7 = false, pr = null) {
+  const noInv = c => COLOR_Q.test(c.q) || (pr && (ROOT_BASS.has(pr.key) || !['', 'm'].includes(c.q)));
   const bp = c => pc(k0.tonic + (c.b != null ? c.b : c.r));
   if (e7) { // 7판: 노래가 두 화음 내리 뿌리(또는 5음)를 불러 베이스와 병행 8도·5도가 되면 뒤 화음을 첫자리바꿈으로(베이스가 3도로 비켜 간다)
     const top = s => { let b = null; for (const n of melody) if (n.p != null && n.s <= s && n.s + n.d > s) b = n.p; return b; };
     for (let i = 1; i < chs.length - 1; i++) {
-      const a = chs[i - 1], c = chs[i]; if (c.b != null || c.g === 3 || /dim|it6|fr6|ger6|aug|sus/.test(c.q)) continue;
+      const a = chs[i - 1], c = chs[i]; if (c.b != null || c.g === 3 || /dim|it6|fr6|ger6|aug|sus/.test(c.q) || noInv(c)) continue;
       const m0 = top(a.s), m1 = top(c.s); if (m0 == null || m1 == null || m0 === m1) continue;
       const b0 = bp(a), b1 = bp(c), i0 = pc(m0 - b0), i1 = pc(m1 - b1); if (b0 === b1 || i0 !== i1 || (i0 !== 0 && i0 !== 7)) continue;
       if (Math.sign(m1 - m0) !== (pc(b1 - b0) <= 6 ? 1 : -1)) continue;
@@ -925,7 +1035,7 @@ function bassLine(chs, melody, k0, e7 = false) {
     }
   }
   for (let i = 1; i < chs.length - 1; i++) {
-    const c = chs[i]; if (c.b != null || c.g === 3 || /dim7|it6|fr6|ger6|aug/.test(c.q)) continue;
+    const c = chs[i]; if (c.b != null || c.g === 3 || /dim7|it6|fr6|ger6|aug/.test(c.q) || noInv(c)) continue;
     const a = chs[i - 1], z = chs[i + 1], pa = bp(a), pz = bp(z);
     const iv = (QUAL[c.q] || QUAL['']).iv, third = pc(k0.tonic + c.r + iv[1]);
     const d = (x, y) => Math.min(pc(x - y), pc(y - x));
