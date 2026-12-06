@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=59">
+<link rel="stylesheet" href="app.css?v=60">
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
@@ -498,7 +498,7 @@
       <p class="a2s-sum" id="a2sSum"></p>
       <div class="a2s-adj">
         <span class="lab">빠르기</span><button type="button" data-a="h2">÷2</button><label class="bpm">♩=<input id="a2sBpm" type="number" min="30" max="220" step="1"></label><button type="button" data-a="x2">×2</button>
-        <span class="lab">첫 박</span><button type="button" data-a="b-">◀ 한 박</button><button type="button" data-a="hb">반 박 ▶</button><button type="button" data-a="b+">한 박 ▶</button>
+        <span class="lab">첫 박</span><button type="button" data-a="hb-" title="박을 반 박 앞으로">◀ 반 박</button><button type="button" data-a="b-">◀ 한 박</button><button type="button" data-a="hb">반 박 ▶</button><button type="button" data-a="b+">한 박 ▶</button>
         <span class="lab">듣기</span><button type="button" data-a="orig">▶ 원곡</button><button type="button" data-a="score" title="악보에 적힌 빠르기대로 노래 선율만">▶ 악보</button><button type="button" data-a="both">▶ 원곡 + 악보</button><button type="button" data-a="stop">■</button>
       </div>
       <div class="a2s-score"><div class="score" id="a2sScore"></div></div>
@@ -526,8 +526,8 @@
 <input type="file" id="openFile" accept=".json,application/json" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="lib/abcjs-basic-min.js?v=59"></script>
-<script src="lib/lame.min.js?v=59"></script>
-<script type="module" src="js/app.js?v=59"></script>
+<script src="lib/abcjs-basic-min.js?v=60"></script>
+<script src="lib/lame.min.js?v=60"></script>
+<script type="module" src="js/app.js?v=60"></script>
 </body>
 </html>

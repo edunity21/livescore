@@ -1,17 +1,17 @@
 // LIVE SCORE · 화면
-import * as C from './core.js?v=59';
-import * as SND from './sound.js?v=59';
-import * as MIDI from './midi.js?v=59';
-import * as SC from './score.js?v=59';
-import * as HUM from './hum.js?v=59';
+import * as C from './core.js?v=60';
+import * as SND from './sound.js?v=60';
+import * as MIDI from './midi.js?v=60';
+import * as SC from './score.js?v=60';
+import * as HUM from './hum.js?v=60';
 import qrcode from '../lib/qrcode.mjs';
-import { createEditor, activeEditor } from './editor.js?v=59';
-import * as PLUS from './plus.js?v=59';
-import * as ORCH from './orch.js?v=59';
-import * as CAM from './cam.js?v=59';
-import * as A2S from './a2s.js?v=59';
-import * as A2Q from './a2q.js?v=59';
-import * as MXL from './mxl.js?v=59';
+import { createEditor, activeEditor } from './editor.js?v=60';
+import * as PLUS from './plus.js?v=60';
+import * as ORCH from './orch.js?v=60';
+import * as CAM from './cam.js?v=60';
+import * as A2S from './a2s.js?v=60';
+import * as A2Q from './a2q.js?v=60';
+import * as MXL from './mxl.js?v=60';
 C.useOrchestrator(ORCH);
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -3194,6 +3194,25 @@ fillA2sPick();
 $('#a2sSum').addEventListener('click', e => { const b = e.target.closest('[data-mt]'), r = A2.res; if (!b || !r || !r.mt) return; r.mt.pick = +b.dataset.mt; r.shift = 0; a2sBuild(); });
 $('#a2sLyr').addEventListener('change', () => { if (A2.res) a2sBuild(); });
 $('#a2sBpm').addEventListener('change', e => { const r = A2.res; if (!r) return; const v = +e.target.value; if (v >= 30 && v <= 220) { r.bpm = v; r.fixed = Math.abs(v - (r.q && r.gridBpm ? r.gridBpm : r.autoBpm * (r.mul || 1))) > .6; a2sBuild(); } });
+// 반 박 옮기기(v60): ◀ 반 박은 앞으로, 반 박 ▶은 뒤로 — 누를 때마다 그 쪽으로 반 박씩
+//  반 박 밀린 박 지도에서는 첫 박 가설을 다시 고르므로, 1마디 자리가 옛 박 지도에서 실제로 몇 박 옮겨졌는지(마디 단위는 빼고) 보고
+//  바라는 쪽(±반 박)과 다르면 한 박 단위(shift)로 한 번 고친다
+function a2sHalf(dir) {
+  const r = A2.res; if (!r) return;
+  const g0 = A2.grid && A2.grid.beats, t0 = A2.song && g0 && g0.length > 1 ? a2sTimeOf(0) : null;
+  r.half = !r.half;
+  if (dir < 0 && r.half) r.shift -= 1;
+  if (dir > 0 && !r.half) r.shift += 1;
+  a2sBuild();
+  if (t0 != null && A2.song && A2.grid) {
+    const pos = t => { let i = 0; while (i < g0.length - 2 && g0[i + 1] <= t) i++; return i + (t - g0[i]) / ((g0[i + 1] - g0[i]) || 1); };
+    const nb = (A2.song.geom && A2.song.geom.nb) || 4;
+    let d = pos(a2sTimeOf(0)) - pos(t0); d -= Math.round(d / nb) * nb;
+    const fix = Math.round(dir * .5 - d);
+    if (fix && Math.abs(fix) < nb) { r.shift += fix; a2sBuild(); }
+  }
+  toast(!r.half && !r.shift ? '박을 처음 자리로 돌렸어요' : dir > 0 ? '박을 반 박 뒤로 옮겼어요' : '박을 반 박 앞으로 옮겼어요');
+}
 document.querySelector('.a2s-adj').addEventListener('click', e => {
   const b = e.target.closest('[data-a]'), r = A2.res; if (!b || !r) return;
   const a = b.dataset.a;
@@ -3204,7 +3223,7 @@ document.querySelector('.a2s-adj').addEventListener('click', e => {
     a2sBuild();
   }
   if (a === 'b-' || a === 'b+') { r.shift += a === 'b+' ? 1 : -1; a2sBuild(); }
-  if (a === 'hb') { r.half = !r.half; a2sBuild(); toast(r.half ? '박을 반 박 뒤로 옮겼어요' : '박을 처음 자리로 돌렸어요'); }
+  if (a === 'hb' || a === 'hb-') a2sHalf(a === 'hb' ? 1 : -1);
   if (a === 'orig' || a === 'both') a2sPlay(a === 'both');
   if (a === 'stop') a2sStop();
   if (a === 'score') { // 악보만: 적힌 빠르기(♩ 칸의 값)대로 — 새 곡으로 열었을 때 들릴 소리

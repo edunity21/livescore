@@ -1,5 +1,5 @@
 // LIVE SCORE · 소리 — 실제 악기 샘플(snd/, v57) + 내장 신시사이저(샘플을 아직 못 불러왔거나 끈 때), 메트로놈, 재생, WAV 만들기
-import { BAR } from './core.js?v=59';
+import { BAR } from './core.js?v=60';
 
 let ctx = null, master = null;
 export function audio() {
