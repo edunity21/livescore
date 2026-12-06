@@ -50,7 +50,7 @@ small{font-size:.82em;font-weight:500;color:var(--mute)}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;flex:none}
 .mark{width:36px;height:36px;background:linear-gradient(145deg,#24272b,#0f1113);color:var(--gold);display:grid;place-items:center;border-radius:11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 10px -4px rgba(0,0,0,.4)}
 .mark svg{width:19px;height:19px}
-.mark-logo{width:56px;height:56px;flex:none;display:block;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(31,77,58,.12),0 3px 8px -3px rgba(0,0,0,.25)} /* 디지털미래음악연구회(DFMR) 멜로디트리 로고 */
+.mark-logo{width:56px;height:56px;flex:none;display:block;border-radius:22.6%;box-shadow:0 3px 8px -4px rgba(22,24,27,.18)} /* 실시간 악보 마크(v61): 세로 건반에서 누른 음(빨강)이 피아노 롤 막대로 */
 .brand-t{display:flex;flex-direction:column;line-height:1.1}
 .brand-t b{font-size:23px;font-weight:800;letter-spacing:-.035em}
 .brand-t small{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--gold);font-weight:700;margin-top:2px}

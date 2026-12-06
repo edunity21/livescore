@@ -3,7 +3,7 @@
 // · 가중치는 처음 한 번 Hugging Face에서 받아 브라우저 캐시에 둔다(다음부터는 바로) · 음원은 밖으로 나가지 않는다
 // · 나눈 보컬 + 원곡을 '음원으로 악보 만들기'로 넘긴다(IndexedDB 'livescore-handoff')
 import { Separator, clearModelCache } from '../lib/unblend/index.js';
-import { encodeMp3 } from './sound.js?v=60';
+import { encodeMp3 } from './sound.js?v=61';
 
 const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
 const SR = 44100;
